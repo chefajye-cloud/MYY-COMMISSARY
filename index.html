@@ -767,8 +767,13 @@
         saveState(); renderAll(); toast(`Auto-created ${id} with ${lines.length} reorder SKUs`);
       });
 
-      renderAll();
+          renderAll();
       pullFromSupabase();
+      setInterval(() => {
+        if (!document.querySelector('.modal-overlay:not(.hidden)')) {
+          pullFromSupabase();
+        }
+      }, 10000);
     })();
   </script>
 </body>
