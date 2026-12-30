@@ -399,12 +399,12 @@ text.textContent = label;
           console.error('Pull error:', e);
           setSyncUI('error', 'Sync Err: ' + (e.message || 'Check Console'));
         }
-
+      }
       document.getElementById('sync-badge').style.cursor = 'pointer';
       document.getElementById('sync-badge').onclick = () => { pullFromSupabase(); toast('Refreshed from cloud'); };
 
       const money = n => '₱' + (Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
                        const COMMISSARY_LOC = 'MYY COMMISSARY (V. LUNA)';
       const DEFAULT_LOCATIONS = [
