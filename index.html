@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MYY Commissary · Inventory & Order Control</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background-color: #f8f7f5;
+      color: #18181b;
+      padding-bottom: 48px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1380px; margin: 0 auto; padding: 24px 20px 0; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    /* Header */
+    .header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+    .eyebrow-row { display: flex; align-items: center; gap: 10px; }
+    .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #a8a29e; }
+    .sync-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .sync-syncing { background: #fef3c7; color: #92400e; }
+    .sync-synced { background: #d1fae5; color: #065f46; }
+    .sync-error { background: #ffe4e6; color: #9f1239; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    h1 { margin: 4px 0 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: #18181b; }
+
+    /* Top Nav Pills */
+    .nav-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      border: 1px solid #e7e5e4; background: #ffffff; color: #3f3f46;
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .btn:hover { background: #f4f4f5; }
+    .btn-red { background: #c81e2b; border-color: #c81e2b; color: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .btn-red:hover { background: #a81823; }
+    .btn-dark { background: #18181b; border-color: #18181b; color: #ffffff; }
+    .btn-dark:hover { background: #27272a; }
+    .btn-amber { background: #f59e0b; border-color: #f59e0b; color: #ffffff; border-radius: 12px; }
+    .btn-green { background: #059669; border-color: #059669; color: #ffffff; border-radius: 10px; padding: 7px 12px; font-size: 12px; }
+
+    /* KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 18px; }
+    @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 600px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: #ffffff; border: 1px solid #e7e5e4; border-radius: 14px; padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+    .kpi-label { font-size: 12px; font-weight: 500; color: #71717a; }
+    .kpi-val { font-size: 22px; font-weight: 800; color: #18181b; margin-top: 6px; }
+    .text-red { color: #c81e2b !important; }
+
+    /* Toolbar */
+    .toolbar {
+      background: #ffffff; border: 1px solid #e7e5e4; border-radius: 16px;
+      padding: 14px 16px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .search-wrap { position: relative; flex: 1; min-width: 240px; max-width: 380px; }
+    .search-wrap svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #a1a1aa; }
+    .search-input {
+      width: 100%; padding: 9px 14px 9px 36px; border-radius: 12px;
+      border: 1px solid #e4e4e7; background: #fafaf9; font-size: 13px; color: #18181b; outline: none;
+    }
+    .search-input:focus { border-color: #c81e2b; background: #ffffff; }
+    .filter-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .showing-txt { font-size: 12px; color: #71717a; }
+    .cat-select {
+      padding: 7px 12px; border-radius: 10px; border: 1px solid #e4e4e7;
+      background: #ffffff; font-size: 12px; font-weight: 600; color: #27272a; outline: none;
+    }
+    .pill-bar { display: inline-flex; background: #f4f4f5; padding: 3px; border-radius: 10px; gap: 2px; }
+    .pill-btn {
+      padding: 5px 11px; border-radius: 8px; border: none; background: transparent;
+      font-size: 11px; font-weight: 700; color: #52525b; cursor: pointer;
+    }
+    .pill-btn.active { background: #18181b; color: #ffffff; }
+
+    /* Table */
+    .table-card { background: #ffffff; border: 1px solid #e7e5e4; border-radius: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th {
+      background: #fafaf9; border-bottom: 1px solid #e7e5e4; padding: 13px 16px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #a1a1aa;
+    }
+    td { padding: 14px 16px; border-bottom: 1px solid #f4f4f5; vertical-align: middle; }
+    tr:hover td { background: #fafaf9; }
+    .sku-code { font-size: 11px; font-weight: 600; color: #a1a1aa; }
+    .sku-name { font-size: 14px; font-weight: 700; color: #18181b; margin-top: 2px; }
+    .cat-name { font-size: 12px; font-weight: 600; color: #27272a; }
+    .sup-name { font-size: 11px; color: #a1a1aa; margin-top: 2px; }
+    .price-main { font-size: 14px; font-weight: 700; color: #18181b; text-align: right; }
+    .price-sub { font-size: 11px; color: #a1a1aa; text-align: right; margin-top: 2px; }
+
+    /* Progress Bar */
+    .health-cell { min-width: 220px; }
+    .health-top, .health-bot { display: flex; justify-content: space-between; font-size: 11px; color: #71717a; }
+    .health-bot { font-size: 10px; color: #a1a1aa; margin-top: 4px; }
+    .bar-bg { width: 100%; height: 6px; background: #e4e4e7; border-radius: 999px; overflow: hidden; margin-top: 5px; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .bg-amber { background: #f59e0b; }
+    .bg-emerald { background: #10b981; }
+    .bg-rose { background: #ef4444; }
+
+    /* Status Badges */
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .badge-reorder { background: #fef3c7; color: #92400e; }
+    .badge-ok { background: #d1fae5; color: #065f46; }
+    .badge-oversold { background: #ffe4e6; color: #9f1239; }
+
+    .act-btn {
+      border: none; background: transparent; color: #a1a1aa; padding: 6px;
+      border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .act-btn:hover { background: #f4f4f5; color: #18181b; }
+    .act-btn.del:hover { background: #ffe4e6; color: #e11d48; }
+
+    /* Orders Grid */
+    .orders-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    @media (max-width: 900px) { .orders-grid { grid-template-columns: 1fr; } }
+    .order-card { background: #fff; border: 1px solid #e7e5e4; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(24,24,27,0.5); z-index: 50;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-box { background: #fff; border-radius: 16px; width: 100%; max-width: 440px; overflow: hidden; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.15); }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #f4f4f5; font-weight: 700; }
+    .modal-body { padding: 20px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: #52525b; margin-bottom: 4px; }
+    .field input, .field select { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid #d4d4d8; font-size: 13px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: #18181b; color: #fff;
+      padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 600; z-index: 60;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <div>
+        <div class="eyebrow-row">
+          <span class="eyebrow">ORDERING &amp; INVENTORY OPERATIONS</span>
+          <span id="sync-badge" class="sync-pill sync-syncing">
+            <span class="dot"></span>
+            <span id="sync-text">Connecting…</span>
+          </span>
+        </div>
+        <h1>Inventory &amp; Order Control</h1>
+      </div>
+
+      <div class="nav-group">
+        <button data-tab="inventory" class="btn btn-red">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+          <span>Inventory (<span id="count-inv">0</span>)</span>
+        </button>
+        <button data-tab="orders" class="btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+          <span>Orders (<span id="count-orders">0</span>)</span>
+        </button>
+        <button data-tab="movements" class="btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+          <span>Movements (<span id="count-mov">0</span>)</span>
+        </button>
+        <button id="btn-new-order" class="btn btn-dark">+ New Order</button>
+        <button id="btn-add-sku" class="btn btn-red">+ Add SKU</button>
+      </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div id="kpi-grid" class="kpi-grid"></div>
+
+    <!-- View 1: Inventory -->
+    <div id="view-inventory">
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="search-input" class="search-input" type="text" placeholder="Search SKU or product..." />
+        </div>
+        <div class="filter-right">
+          <span id="showing-label" class="showing-txt">Showing 0 of 0 SKUs</span>
+          <select id="category-select" class="cat-select"></select>
+          <div id="status-pills" class="pill-bar"></div>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>SKU / PRODUCT</th>
+                <th>CATEGORY / SUPPLIER</th>
+                <th style="text-align:right">COST / PRICE</th>
+                <th>STOCK HEALTH &amp; TARGET</th>
+                <th style="text-align:center">AVAILABLE</th>
+                <th style="text-align:center">REORDER QTY</th>
+                <th>STATUS</th>
+                <th style="text-align:right">ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody id="inventory-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- View 2: Orders -->
+    <div id="view-orders" class="hidden">
+      <div class="toolbar">
+        <div>
+          <strong style="font-size:15px">Commissary Orders &amp; Dispatch</strong>
+          <div style="font-size:12px;color:#71717a">Mark confirmed orders as Shipped to automatically add stock on hand.</div>
+        </div>
+        <button id="btn-auto-reorder" class="btn btn-amber">Auto-Order All Reorder SKUs</button>
+      </div>
+      <div id="orders-grid" class="orders-grid"></div>
+    </div>
+
+    <!-- View 3: Movements -->
+    <div id="view-movements" class="hidden">
+      <div class="table-card">
+        <div style="padding:16px 20px;border-bottom:1px solid #f4f4f5;display:flex;justify-content:space-between">
+          <strong>Stock Movement History</strong>
+          <span style="font-size:12px;color:#71717a">Synced live across all devices</span>
+        </div>
+        <div id="movements-tbody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span id="modal-title">Modal</span>
+        <button id="modal-close" class="act-btn">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast-box"></div>
+
+  <script>
+    (() => {
+      const SB_REF = 'ychyxprkvddzlpttnuin';
+      const SUPABASE_URL = ['https://', SB_REF, '.supabase.co'].join('');
+      const SUPABASE_KEY = 'sb_publishable_6RD-ziC8SzVyXnnOrrnTpg_pOP2E6HX';
+      const SB_HEADERS = {
+        'apikey': SUPABASE_KEY,
+        'Authorization': 'Bearer ' + SUPABASE_KEY,
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=merge-duplicates'
+      };
+      const LOCAL_KEY = 'myy_commissary_control_v2';
+
+      const INITIAL_ITEMS = [
+        { id: "myy001", sku: "MYY001", name: "BEEF STOCK", category: "PROD", supplier: "COMMI VLUNA", unitCost: 131.90, stock: 0, target: 5, reorderPt: 5 },
+        { id: "myy002", sku: "MYY002", name: "PORK STOCK", category: "PROD", supplier: "COMMI VLUNA", unitCost: 304.28, stock: 0, target: 5, reorderPt: 5 },
+        { id: "myy003", sku: "MYY003", name: "CHICKEN STOCK", category: "PROD", supplier: "COMMI VLUNA", unitCost: 234.84, stock: 0, target: 5, reorderPt: 5 },
+        { id: "myy004", sku: "MYY004", name: "BRAISED BEEF", category: "PROD", supplier: "COMMI VLUNA", unitCost: 753.97, stock: 0, target: 55, reorderPt: 5 },
+        { id: "myy005", sku: "MYY005", name: "BRAISED TENDON", category: "PROD", supplier: "COMMI VLUNA", unitCost: 484.81, stock: 0, target: 5, reorderPt: 5 },
+        { id: "myy006", sku: "MYY006", name: "DAN DAN MEAT", category: "PROD", supplier: "COMMI VLUNA", unitCost: 339.91, stock: 0, target: 5, reorderPt: 5 },
+        { id: "myy007", sku: "MYY007", name: "MAPO MEAT", category: "PROD", supplier: "COMMI VLUNA", unitCost: 291.63, stock: 0, target: 5, reorderPt: 5 },
+        { id: "myy008", sku: "MYY008", name: "HAINANESE CHICKEN", category: "PROD", supplier: "COMMI VLUNA", unitCost: 61.22, stock: 0, target: 15, reorderPt: 10 },
+        { id: "myy009", sku: "MYY009", name: "DONG PO PORK", category: "PROD", supplier: "COMMI VLUNA", unitCost: 454.50, stock: 0, target: 5, reorderPt: 3 },
+        { id: "myy010", sku: "MYY010", name: "A1 STEAK", category: "PROD", supplier: "COMMI VLUNA", unitCost: 44.58, stock: 0, target: 10, reorderPt: 5 },
+        { id: "myy011", sku: "MYY011", name: "PORK CHARSIU", category: "PROD", supplier: "COMMI VLUNA", unitCost: 50.62, stock: 0, target: 10, reorderPt: 5 },
+        { id: "myy012", sku: "MYY012", name: "LECHON MACAU", category: "PROD", supplier: "COMMI VLUNA", unitCost: 99.96, stock: 0, target: 10, reorderPt: 5 },
+        { id: "myy013", sku: "MYY013", name: "SIOMAI PS", category: "PROD", supplier: "COMMI VLUNA", unitCost: 19.33, stock: 0, target: 30, reorderPt: 15 },
+        { id: "myy014", sku: "MYY014", name: "SPRING ROLL PS", category: "PROD", supplier: "COMMI VLUNA", unitCost: 15.83, stock: 0, target: 30, reorderPt: 15 },
+        { id: "myy015", sku: "MYY015", name: "SPRING ROLL PORK", category: "PROD", supplier: "COMMI VLUNA", unitCost: 10.72, stock: 0, target: 30, reorderPt: 15 },
+        { id: "myy016", sku: "MYY016", name: "KUTCHAY", category: "PROD", supplier: "COMMI VLUNA", unitCost: 6.81, stock: 0, target: 30, reorderPt: 15 },
+        { id: "myy017", sku: "MYY017", name: "SHRIMP WONTON", category: "PROD", supplier: "COMMI VLUNA", unitCost: 13.21, stock: 0, target: 40, reorderPt: 20 },
+        { id: "myy018", sku: "MYY018", name: "CHICKEN WONTON", category: "PROD", supplier: "COMMI VLUNA", unitCost: 11.67, stock: 0, target: 30, reorderPt: 15 },
+        { id: "myy019", sku: "MYY019", name: "SIOPAO ASADO", category: "PROD", supplier: "COMMI VLUNA", unitCost: 13.51, stock: 0, target: 10, reorderPt: 5 },
+        { id: "myy020", sku: "MYY020", name: "SIOPAO BOLA BOLA", category: "PROD", supplier: "COMMI VLUNA", unitCost: 13.32, stock: 0, target: 10, reorderPt: 5 },
+        { id: "myy021", sku: "MYY021", name: "LAVA BUN", category: "PROD", supplier: "COMMI VLUNA", unitCost: 10.65, stock: 0, target: 20, reorderPt: 10 },
+        { id: "myy022", sku: "MYY022", name: "TANG YUEN", category: "PROD", supplier: "COMMI VLUNA", unitCost: 3.25, stock: 0, target: 20, reorderPt: 10 },
+        { id: "myy026", sku: "MYY026", name: "TOFU SKIN", category: "GROCERY", supplier: "COMMI VLUNA", unitCost: 850.00, stock: 0, target: 2, reorderPt: 1 },
+        { id: "myy027", sku: "MYY027", name: "SHIMEJI MUSHROOM", category: "VEGETABLE", supplier: "COMMI VLUNA", unitCost: 70.00, stock: 0, target: 4, reorderPt: 2 },
+        { id: "myy051", sku: "MYY051", name: "SESAME OIL", category: "GROCERY", supplier: "COMMI VLUNA", unitCost: 638.00, stock: 0, target: 2, reorderPt: 1 },
+        { id: "myy052", sku: "MYY052", name: "VEGETABLE OIL", category: "GROCERY", supplier: "COMMI VLUNA", unitCost: 1700.00, stock: 0, target: 2, reorderPt: 1 },
+        { id: "myy071", sku: "MYY071", name: "NOODLES ROUND", category: "PROD", supplier: "COMMI VLUNA", unitCost: 8.66, stock: 0, target: 50, reorderPt: 30 },
+        { id: "myy072", sku: "MYY072", name: "NOODLES FLAT", category: "PROD", supplier: "COMMI VLUNA", unitCost: 8.66, stock: 0, target: 300, reorderPt: 100 },
+        { id: "myy095", sku: "MYY095", name: "COKE", category: "BAR ITEM", supplier: "COMMI VLUNA", unitCost: 50.00, stock: 0, target: 24, reorderPt: 10 },
+        { id: "myy114", sku: "MYY114", name: "HAND WASH", category: "NON FOOD", supplier: "COMMI VLUNA", unitCost: 120.00, stock: 0, target: 5, reorderPt: 2 }
+      ];
+
+      const INITIAL_ORDERS = [
+        { id: "DR001", branch: "MYY SGT. ESGUERRA", status: "Shipped", date: "2026-12-26", items: [{ sku: "MYY001", name: "BEEF STOCK", unitCost: 131.90, qty: 10 }, { sku: "MYY018", name: "CHICKEN WONTON", unitCost: 11.67, qty: 10 }], total: 1435.70 },
+        { id: "DR002", branch: "MYY SGT. ESGUERRA", status: "Shipped", date: "2026-12-26", items: [{ sku: "MYY016", name: "KUTCHAY", unitCost: 6.81, qty: 10 }], total: 68.10 },
+        { id: "DR003", branch: "MYY SGT. ESGUERRA", status: "Shipped", date: "2026-12-26", items: [{ sku: "MYY001", name: "BEEF STOCK", unitCost: 131.90, qty: 5 }], total: 659.50 },
+        { id: "DR004", branch: "MYY SGT. ESGUERRA", status: "Shipped", date: "2026-12-26", items: [{ sku: "MYY001", name: "BEEF STOCK", unitCost: 131.90, qty: 11 }], total: 1450.90 },
+        { id: "DR005", branch: "MYY SGT. ESGUERRA", status: "Shipped", date: "2026-12-26", items: [{ sku: "MYY002", name: "PORK STOCK", unitCost: 304.28, qty: 10 }], total: 3042.80 },
+        { id: "DR007", branch: "MYY SGT. ESGUERRA", status: "Shipped", date: "2026-12-26", items: [{ sku: "MYY001", name: "BEEF STOCK", unitCost: 131.90, qty: 10 }], total: 1319.00 }
+      ];
+
+      let state = loadLocal();
+      let ui = { tab: 'inventory', search: '', category: 'All Categories', statusFilter: 'ALL' };
+
+      function loadLocal() {
+        try {
+          const raw = localStorage.getItem(LOCAL_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.items)) return parsed;
+          }
+        } catch (e) {}
+        return { items: INITIAL_ITEMS, orders: INITIAL_ORDERS, movements: [], nextPo: 8 };
+      }
+
+      function setSyncUI(mode, label) {
+        const badge = document.getElementById('sync-badge');
+        const text = document.getElementById('sync-text');
+        badge.className = 'sync-pill ' + (mode === 'synced' ? 'sync-synced' : mode === 'error' ? 'sync-error' : 'sync-syncing');
+        text.textContent = label;
+      }
+
+      let saveTimer = null;
+      function saveState() {
+        try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) {}
+        clearTimeout(saveTimer);
+        setSyncUI('syncing', 'Syncing…');
+        saveTimer = setTimeout(async () => {
+          try {
+            const res = await fetch(SUPABASE_URL + '/rest/v1/app_state', {
+              method: 'POST',
+              headers: SB_HEADERS,
+              body: JSON.stringify({ id: 'main', data: state, updated_at: new Date().toISOString() })
+            });
+            if (!res.ok) throw new Error();
+            setSyncUI('synced', 'Live Synced');
+          } catch (e) {
+            setSyncUI('error', 'Offline (Saved Local)');
+          }
+        }, 350);
+      }
+
+      async function pullFromSupabase() {
+        setSyncUI('syncing', 'Connecting…');
+        try {
+          const res = await fetch(SUPABASE_URL + '/rest/v1/app_state?id=eq.main&select=data', { headers: SB_HEADERS });
+          if (!res.ok) throw new Error();
+          const rows = await res.json();
+          const remote = rows && rows[0] && rows[0].data;
+          if (remote && Array.isArray(remote.items) && remote.items.length > 0) {
+            state = remote;
+            try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) {}
+            renderAll();
+            setSyncUI('synced', 'Live Synced');
+          } else {
+            await fetch(SUPABASE_URL + '/rest/v1/app_state', {
+              method: 'POST',
+              headers: SB_HEADERS,
+              body: JSON.stringify({ id: 'main', data: state, updated_at: new Date().toISOString() })
+            });
+            setSyncUI('synced', 'Live Synced');
+          }
+        } catch (e) {
+          setSyncUI('error', 'Offline (Local Mode)');
+        }
+      }
+
+      const money = n => '₱' + (Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+      function getReservedMap() {
+        const map = {};
+        state.orders.filter(o => o.status === 'Confirmed').forEach(o => {
+          o.items.forEach(line => { map[line.sku] = (map[line.sku] || 0) + Number(line.qty || 0); });
+        });
+        return map;
+      }
+
+      function toast(msg) {
+        const box = document.getElementById('toast-box');
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(() => el.remove(), 2500);
+      }
+
+      function renderKPIs() {
+        const reservedMap = getReservedMap();
+        let stockVal = 0, needReorder = 0, negAvail = 0;
+        state.items.forEach(it => {
+          const res = reservedMap[it.sku] || 0;
+          const avail = it.stock - res;
+          stockVal += Math.max(0, it.stock) * it.unitCost;
+          if (avail <= it.reorderPt) needReorder++;
+          if (avail < 0) negAvail++;
+        });
+        const confirmedLines = state.orders.filter(o => o.status === 'Confirmed').reduce((s, o) => s + o.items.length, 0);
+        const shippedVal = state.orders.filter(o => o.status === 'Shipped').reduce((s, o) => s + o.total, 0);
+        const outstandingVal = state.orders.filter(o => o.status === 'Confirmed' || o.status === 'Shipped').reduce((s, o) => s + o.total, 0);
+
+        const cards = [
+          { label: 'Stock value at cost', val: money(stockVal), red: false },
+          { label: 'Products needing reorder', val: needReorder, red: needReorder > 0 },
+          { label: 'Confirmed order lines', val: confirmedLines, red: false },
+          { label: 'Shipped sales value', val: money(shippedVal), red: false },
+          { label: 'Outstanding confirmed + shipped', val: money(outstandingVal), red: false },
+          { label: 'Negative available-stock SKUs', val: negAvail, red: negAvail > 0 }
+        ];
+
+        document.getElementById('kpi-grid').innerHTML = cards.map(c => `
+          <div class="kpi-card">
+            <div class="kpi-label">${c.label}</div>
+            <div class="kpi-val tabular ${c.red ? 'text-red' : ''}">${c.val}</div>
+          </div>
+        `).join('');
+
+        document.getElementById('count-inv').textContent = state.items.length;
+        document.getElementById('count-orders').textContent = state.orders.length;
+        document.getElementById('count-mov').textContent = state.movements.length;
+      }
+
+      function renderInventory() {
+        const reservedMap = getReservedMap();
+        const cats = ['All Categories', ...new Set(state.items.map(i => i.category))];
+        document.getElementById('category-select').innerHTML = cats.map(c =>
+          `<option value="${esc(c)}" ${ui.category === c ? 'selected' : ''}>${esc(c)}</option>`
+        ).join('');
+
+        const pills = ['ALL', 'OK', 'REORDER', 'OVERSOLD'];
+        document.getElementById('status-pills').innerHTML = pills.map(p => `
+          <button data-status="${p}" class="pill-btn ${ui.statusFilter === p ? 'active' : ''}">${p}</button>
+        `).join('');
+
+        const q = ui.search.trim().toLowerCase();
+        const filtered = state.items.filter(it => {
+          const res = reservedMap[it.sku] || 0;
+          const avail = it.stock - res;
+          const st = avail < 0 ? 'OVERSOLD' : avail <= it.reorderPt ? 'REORDER' : 'OK';
+          const matchQ = !q || it.sku.toLowerCase().includes(q) || it.name.toLowerCase().includes(q) || it.supplier.toLowerCase().includes(q);
+          const matchCat = ui.category === 'All Categories' || it.category === ui.category;
+          const matchSt = ui.statusFilter === 'ALL' || ui.statusFilter === st;
+          return matchQ && matchCat && matchSt;
+        });
+
+        document.getElementById('showing-label').textContent = `Showing ${filtered.length} of ${state.items.length} SKUs`;
+
+        document.getElementById('inventory-tbody').innerHTML = filtered.map(it => {
+          const res = reservedMap[it.sku] || 0;
+          const avail = it.stock - res;
+          const reorderQty = Math.max(0, it.target - avail);
+          const pct = it.target > 0 ? Math.min(100, Math.max(0, (avail / it.target) * 100)) : 100;
+          const isOversold = avail < 0;
+          const isReorder = !isOversold && avail <= it.reorderPt;
+
+          const badge = isOversold
+            ? `<span class="badge badge-oversold"><span class="dot"></span>OVERSOLD</span>`
+            : isReorder
+              ? `<span class="badge badge-reorder"><span class="dot"></span>REORDER</span>`
+              : `<span class="badge badge-ok"><span class="dot"></span>OK</span>`;
+
+          const barCls = isOversold ? 'bg-rose' : isReorder ? 'bg-amber' : 'bg-emerald';
+
+          return `
+            <tr>
+              <td>
+                <div class="sku-code">${esc(it.sku)}</div>
+                <div class="sku-name">${esc(it.name)}</div>
+              </td>
+              <td>
+                <div class="cat-name">${esc(it.category)}</div>
+                <div class="sup-name">${esc(it.supplier)}</div>
+              </td>
+              <td class="tabular">
+                <div class="price-main">${money(it.unitCost)}</div>
+                <div class="price-sub">Cost ${money(it.unitCost)}</div>
+              </td>
+              <td class="health-cell tabular">
+                <div class="health-top">
+                  <span>On Hand: <strong style="color:#27272a">${it.stock}</strong></span>
+                  <span>Target: <strong style="color:#27272a">${it.target}</strong></span>
+                </div>
+                <div class="bar-bg"><div class="bar-fill ${barCls}" style="width:${pct}%"></div></div>
+                <div class="health-bot">
+                  <span>Reserved: ${res}</span>
+                  <span>Reorder Pt: ${it.reorderPt}</span>
+                </div>
+              </td>
+              <td class="tabular" style="text-align:center;font-weight:800;${avail < 0 ? 'color:#e11d48' : ''}">${avail}</td>
+              <td class="tabular" style="text-align:center;font-weight:700;color:#3f3f46">${reorderQty}</td>
+              <td>${badge}</td>
+              <td style="text-align:right;white-space:nowrap">
+                <button data-adjust="${it.id}" class="act-btn" title="Adjust Stock">⇄</button>
+                <button data-edit="${it.id}" class="act-btn" title="Edit SKU">✎</button>
+                <button data-del="${it.id}" class="act-btn del" title="Delete SKU">🗑</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderOrders() {
+        const grid = document.getElementById('orders-grid');
+        if (!state.orders.length) {
+          grid.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;text-align:center;padding:32px">No orders yet. Click <strong>+ New Order</strong> to create one.</div>`;
+          return;
+        }
+        grid.innerHTML = state.orders.map(o => `
+          <div class="order-card">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #f4f4f5;padding-bottom:10px;margin-bottom:10px">
+                <div>
+                  <strong style="font-size:14px">${esc(o.id)}</strong>
+                  <div style="font-size:11px;color:#71717a">${esc(o.branch)} · ${esc(o.date)}</div>
+                </div>
+                <span class="badge ${o.status === 'Shipped' ? 'badge-ok' : 'badge-reorder'}">${esc(o.status)}</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px;font-size:12px">
+                ${o.items.map(l => `
+                  <div style="display:flex;justify-content:space-between">
+                    <span><strong>${l.qty}×</strong> ${esc(l.name)}</span>
+                    <span class="tabular" style="color:#52525b">${money(l.qty * l.unitCost)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid #f4f4f5;padding-top:10px">
+              <strong class="tabular" style="font-size:14px">${money(o.total)}</strong>
+              ${o.status === 'Confirmed' ? `<button data-ship-order="${esc(o.id)}" class="btn btn-green">Mark Shipped &amp; Add Stock</button>` : `<span style="font-size:11px;color:#a1a1aa">Completed</span>`}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function renderMovements() {
+        const box = document.getElementById('movements-tbody');
+        if (!state.movements.length) {
+          box.innerHTML = `<div style="padding:36px;text-align:center;color:#a1a1aa;font-size:13px">No stock movements recorded yet. Click <strong>⇄</strong> on any SKU to adjust stock.</div>`;
+          return;
+        }
+        box.innerHTML = state.movements.map(m => `
+          <div style="padding:12px 20px;border-bottom:1px solid #f4f4f5;display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <strong style="font-size:13px">${esc(m.sku)} · ${esc(m.name)}</strong>
+              <div style="font-size:11px;color:#71717a">${esc(m.note)} · ${new Date(m.ts).toLocaleString()}</div>
+            </div>
+            <span class="badge ${m.delta >= 0 ? 'badge-ok' : 'badge-oversold'} tabular">${m.delta >= 0 ? '+' + m.delta : m.delta}</span>
+          </div>
+        `).join('');
+      }
+
+      function renderAll() {
+        ['inventory', 'orders', 'movements'].forEach(t => {
+          document.getElementById('view-' + t).classList.toggle('hidden', ui.tab !== t);
+        });
+        document.querySelectorAll('[data-tab]').forEach(b => {
+          b.className = b.dataset.tab === ui.tab ? 'btn btn-red' : 'btn';
+        });
+        renderKPIs();
+        if (ui.tab === 'inventory') renderInventory();
+        if (ui.tab === 'orders') renderOrders();
+        if (ui.tab === 'movements') renderMovements();
+      }
+
+      const overlay = document.getElementById('modal-overlay');
+      function openModal(title, html) {
+        document.getElementById('modal-title').textContent = title;
+        document.getElementById('modal-body').innerHTML = html;
+        overlay.classList.remove('hidden');
+      }
+      function closeModal() { overlay.classList.add('hidden'); }
+      document.getElementById('modal-close').addEventListener('click', closeModal);
+      overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
+
+      document.addEventListener('click', e => {
+        const tabBtn = e.target.closest('[data-tab]');
+        if (tabBtn) { ui.tab = tabBtn.dataset.tab; renderAll(); return; }
+
+        const stBtn = e.target.closest('[data-status]');
+        if (stBtn) { ui.statusFilter = stBtn.dataset.status; renderInventory(); return; }
+
+        const adjBtn = e.target.closest('[data-adjust]');
+        if (adjBtn) {
+          const it = state.items.find(x => x.id === adjBtn.dataset.adjust);
+          if (!it) return;
+          openModal(`Adjust Stock · ${it.sku}`, `
+            <form id="form-adjust">
+              <div style="font-weight:700;margin-bottom:12px">${esc(it.name)} (On Hand: ${it.stock})</div>
+              <div class="field"><label>Adjustment (+ to add, - to deduct)</label><input name="delta" type="number" step="any" required placeholder="e.g. 10 or -2" /></div>
+              <div class="field"><label>Note</label><input name="note" type="text" placeholder="Delivery received, kitchen usage..." /></div>
+              <button type="submit" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px">Save Adjustment</button>
+            </form>
+          `);
+          document.getElementById('form-adjust').onsubmit = ev => {
+            ev.preventDefault();
+            const delta = Number(ev.target.delta.value) || 0;
+            if (!delta) return;
+            it.stock = Number((it.stock + delta).toFixed(2));
+            state.movements.unshift({ sku: it.sku, name: it.name, delta, note: ev.target.note.value || 'Manual adjustment', ts: Date.now() });
+            saveState(); closeModal(); renderAll(); toast(`Updated ${it.name} to ${it.stock}`);
+          };
+          return;
+        }
+
+        const editBtn = e.target.closest('[data-edit]');
+        if (editBtn) {
+          const it = state.items.find(x => x.id === editBtn.dataset.edit);
+          if (!it) return;
+          openModal(`Edit SKU · ${it.sku}`, `
+            <form id="form-edit">
+              <div class="field"><label>Product Name</label><input name="name" value="${esc(it.name)}" required /></div>
+              <div class="grid-2">
+                <div class="field"><label>Category</label><input name="category" value="${esc(it.category)}" /></div>
+                <div class="field"><label>Unit Cost (₱)</label><input name="unitCost" type="number" step="0.01" value="${it.unitCost}" /></div>
+              </div>
+              <div class="grid-3">
+                <div class="field"><label>On Hand</label><input name="stock" type="number" step="any" value="${it.stock}" /></div>
+                <div class="field"><label>Target</label><input name="target" type="number" step="any" value="${it.target}" /></div>
+                <div class="field"><label>Reorder Pt</label><input name="reorderPt" type="number" step="any" value="${it.reorderPt}" /></div>
+              </div>
+              <button type="submit" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px">Save Changes</button>
+            </form>
+          `);
+          document.getElementById('form-edit').onsubmit = ev => {
+            ev.preventDefault();
+            it.name = ev.target.name.value.trim().toUpperCase();
+            it.category = ev.target.category.value.trim().toUpperCase();
+            it.unitCost = Number(ev.target.unitCost.value) || 0;
+            it.stock = Number(ev.target.stock.value) || 0;
+            it.target = Number(ev.target.target.value) || 0;
+            it.reorderPt = Number(ev.target.reorderPt.value) || 0;
+            saveState(); closeModal(); renderAll(); toast(`Saved ${it.sku}`);
+          };
+          return;
+        }
+
+        const delBtn = e.target.closest('[data-del]');
+        if (delBtn) {
+          state.items = state.items.filter(x => x.id !== delBtn.dataset.del);
+          saveState(); renderAll(); toast('SKU deleted');
+          return;
+        }
+
+        const shipBtn = e.target.closest('[data-ship-order]');
+        if (shipBtn) {
+          const ord = state.orders.find(o => o.id === shipBtn.dataset.shipOrder);
+          if (!ord) return;
+          ord.status = 'Shipped';
+          ord.items.forEach(line => {
+            const it = state.items.find(x => x.sku === line.sku);
+            if (it) {
+              it.stock = Number((it.stock + Number(line.qty)).toFixed(2));
+              state.movements.unshift({ sku: it.sku, name: it.name, delta: Number(line.qty), note: `Received ${ord.id}`, ts: Date.now() });
+            }
+          });
+          saveState(); renderAll(); toast(`${ord.id} marked Shipped & stock added!`);
+        }
+      });
+
+      document.getElementById('search-input').addEventListener('input', e => { ui.search = e.target.value; renderInventory(); });
+      document.getElementById('category-select').addEventListener('change', e => { ui.category = e.target.value; renderInventory(); });
+
+      document.getElementById('btn-add-sku').addEventListener('click', () => {
+        openModal('Add New Commissary SKU', `
+          <form id="form-new-sku">
+            <div class="grid-2">
+              <div class="field"><label>SKU Code</label><input name="sku" placeholder="MYY175" required /></div>
+              <div class="field"><label>Category</label><input name="category" value="PROD" required /></div>
+            </div>
+            <div class="field"><label>Product Name</label><input name="name" required /></div>
+            <div class="grid-3">
+              <div class="field"><label>Unit Cost (₱)</label><input name="unitCost" type="number" step="0.01" value="0" /></div>
+              <div class="field"><label>Target</label><input name="target" type="number" value="5" /></div>
+              <div class="field"><label>Reorder Pt</label><input name="reorderPt" type="number" value="5" /></div>
+            </div>
+            <button type="submit" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px">Add SKU</button>
+          </form>
+        `);
+        document.getElementById('form-new-sku').onsubmit = ev => {
+          ev.preventDefault();
+          const sku = ev.target.sku.value.trim().toUpperCase();
+          state.items.push({
+            id: sku.toLowerCase(),
+            sku,
+            name: ev.target.name.value.trim().toUpperCase(),
+            category: ev.target.category.value.trim().toUpperCase(),
+            supplier: 'COMMI VLUNA',
+            unitCost: Number(ev.target.unitCost.value) || 0,
+            stock: 0,
+            target: Number(ev.target.target.value) || 5,
+            reorderPt: Number(ev.target.reorderPt.value) || 5
+          });
+          saveState(); closeModal(); renderAll(); toast(`Added ${sku}`);
+        };
+      });
+
+      document.getElementById('btn-new-order').addEventListener('click', () => {
+        openModal('Create Commissary Order', `
+          <form id="form-new-order">
+            <div class="field"><label>Branch</label>
+              <select name="branch">
+                <option>MYY SGT. ESGUERRA</option>
+                <option>MYY COMMISSARY (V. LUNA)</option>
+                <option>LOLA OTE SGT. ESGUERRA</option>
+              </select>
+            </div>
+            <div class="field"><label>Select Item</label>
+              <select name="sku">
+                ${state.items.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.name)} (${money(i.unitCost)})</option>`).join('')}
+              </select>
+            </div>
+            <div class="field"><label>Order Quantity</label><input name="qty" type="number" min="1" value="5" required /></div>
+            <button type="submit" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px">Submit Confirmed Order</button>
+          </form>
+        `);
+        document.getElementById('form-new-order').onsubmit = ev => {
+          ev.preventDefault();
+          const sku = ev.target.sku.value;
+          const qty = Math.max(1, Number(ev.target.qty.value) || 1);
+          const it = state.items.find(x => x.sku === sku);
+          if (!it) return;
+          const id = 'DR' + String(state.nextPo++).padStart(3, '0');
+          state.orders.unshift({
+            id,
+            branch: ev.target.branch.value,
+            status: 'Confirmed',
+            date: new Date().toISOString().slice(0, 10),
+            items: [{ sku: it.sku, name: it.name, unitCost: it.unitCost, qty }],
+            total: Number((it.unitCost * qty).toFixed(2))
+          });
+          saveState(); closeModal(); ui.tab = 'orders'; renderAll(); toast(`Created order ${id}`);
+        };
+      });
+
+      document.getElementById('btn-auto-reorder').addEventListener('click', () => {
+        const reservedMap = getReservedMap();
+        const lines = [];
+        state.items.forEach(it => {
+          const avail = it.stock - (reservedMap[it.sku] || 0);
+          if (avail <= it.reorderPt) {
+            const qty = Math.max(1, it.target - avail);
+            lines.push({ sku: it.sku, name: it.name, unitCost: it.unitCost, qty });
+          }
+        });
+        if (!lines.length) { toast('All items are above reorder point!'); return; }
+        const id = 'DR' + String(state.nextPo++).padStart(3, '0');
+        const total = lines.reduce((s, l) => s + l.qty * l.unitCost, 0);
+        state.orders.unshift({
+          id,
+          branch: 'MYY SGT. ESGUERRA',
+          status: 'Confirmed',
+          date: new Date().toISOString().slice(0, 10),
+          items: lines,
+          total: Number(total.toFixed(2))
+        });
+        saveState(); renderAll(); toast(`Auto-created ${id} with ${lines.length} reorder SKUs`);
+      });
+
+      renderAll();
+      pullFromSupabase();
+    })();
+  </script>
+</body>
+</html>
