@@ -727,43 +727,109 @@ text.textContent = label;
         };
       });
 
-      document.getElementById('btn-new-order').addEventListener('click', () => {
-        openModal('Create Commissary Order', `
-          <form id="form-new-order">
+            document.getElementById('btn-new-order').addEventListener('click', () => {
+        let cart = [];
+        openModal('Create Commissary Order (Cart)', `
+          <div>
             <div class="field"><label>Branch</label>
-              <select name="branch">
+              <select id="cart-branch">
                 <option>MYY SGT. ESGUERRA</option>
                 <option>MYY COMMISSARY (V. LUNA)</option>
                 <option>LOLA OTE SGT. ESGUERRA</option>
               </select>
             </div>
-            <div class="field"><label>Select Item</label>
-              <select name="sku">
-                ${state.items.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.name)} (${money(i.unitCost)})</option>`).join('')}
-              </select>
+            <div class="field" style="margin-bottom:8px">
+              <label>Search SKU or Item Name</label>
+              <input id="cart-search" type="text" placeholder="Type e.g. BEEF, SIOMAI, MYY004..." />
             </div>
-            <div class="field"><label>Order Quantity</label><input name="qty" type="number" min="1" value="5" required /></div>
-            <button type="submit" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px">Submit Confirmed Order</button>
-          </form>
+            <div style="display:grid;grid-template-columns:1fr 78px auto;gap:8px;align-items:end;margin-bottom:12px">
+              <div class="field" style="margin:0"><label>Select Item</label>
+                <select id="cart-sku"></select>
+              </div>
+              <div class="field" style="margin:0"><label>Qty</label><input id="cart-qty" type="number" min="0.5" step="any" value="1" /></div>
+              <button type="button" id="cart-add-btn" class="btn btn-red" style="height:38px">+ Add</button>
+            </div>
+            <div id="cart-list" style="border:1px solid #e4e4e7;border-radius:10px;padding:10px;min-height:60px;max-height:200px;overflow-y:auto;margin-bottom:12px;font-size:12px">
+              <div style="color:#a1a1aa;text-align:center;padding:12px">Cart is empty. Pick an item above and click <strong>+ Add</strong>.</div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:14px;margin-bottom:12px">
+              <span>Order Total:</span>
+              <span id="cart-total">₱0.00</span>
+            </div>
+            <button type="button" id="cart-submit-btn" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px">Submit Order &amp; Generate DR</button>
+          </div>
         `);
-        document.getElementById('form-new-order').onsubmit = ev => {
-          ev.preventDefault();
-          const sku = ev.target.sku.value;
-          const qty = Math.max(1, Number(ev.target.qty.value) || 1);
+
+        const skuSelect = document.getElementById('cart-sku');
+        const searchInput = document.getElementById('cart-search');
+
+        function populateSkuOptions(filterText = '') {
+          const q = filterText.trim().toLowerCase();
+          const matches = state.items.filter(i =>
+            !q || i.sku.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)
+          );
+          skuSelect.innerHTML = matches.length
+            ? matches.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.name)} (${money(i.unitCost)})</option>`).join('')
+            : `<option value="">No matching items</option>`;
+        }
+        populateSkuOptions();
+        searchInput.oninput = () => populateSkuOptions(searchInput.value);
+
+        function renderCart() {
+          const listEl = document.getElementById('cart-list');
+          const totalEl = document.getElementById('cart-total');
+          if (!cart.length) {
+            listEl.innerHTML = `<div style="color:#a1a1aa;text-align:center;padding:12px">Cart is empty. Pick an item above and click <strong>+ Add</strong>.</div>`;
+            totalEl.textContent = '₱0.00';
+            return;
+          }
+          listEl.innerHTML = cart.map((c, idx) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f4f4f5">
+              <div><strong>${c.qty}×</strong> ${esc(c.name)} <span style="color:#71717a">(${money(c.unitCost)})</span></div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <strong>${money(c.qty * c.unitCost)}</strong>
+                <button type="button" data-rm-cart="${idx}" style="border:none;background:none;color:#e11d48;cursor:pointer;font-weight:700">✕</button>
+              </div>
+            </div>
+          `).join('');
+          const sum = cart.reduce((s, c) => s + c.qty * c.unitCost, 0);
+          totalEl.textContent = money(sum);
+          listEl.querySelectorAll('[data-rm-cart]').forEach(btn => {
+            btn.onclick = () => { cart.splice(Number(btn.dataset.rmCart), 1); renderCart(); };
+          });
+        }
+
+        document.getElementById('cart-add-btn').onclick = () => {
+          const sku = skuSelect.value;
+          const qty = Number(document.getElementById('cart-qty').value) || 0;
+          if (!sku || qty <= 0) return;
           const it = state.items.find(x => x.sku === sku);
           if (!it) return;
+          const existing = cart.find(c => c.sku === sku);
+          if (existing) { existing.qty = Number((existing.qty + qty).toFixed(2)); }
+          else { cart.push({ sku: it.sku, name: it.name, unitCost: it.unitCost, qty }); }
+          document.getElementById('cart-qty').value = '1';
+          searchInput.value = '';
+          populateSkuOptions();
+          renderCart();
+        };
+
+        document.getElementById('cart-submit-btn').onclick = () => {
+          if (!cart.length) { toast('Add at least one item to the cart first!'); return; }
           const id = 'DR' + String(state.nextPo++).padStart(3, '0');
+          const total = cart.reduce((s, c) => s + c.qty * c.unitCost, 0);
           state.orders.unshift({
             id,
-            branch: ev.target.branch.value,
+            branch: document.getElementById('cart-branch').value,
             status: 'Confirmed',
             date: new Date().toISOString().slice(0, 10),
-            items: [{ sku: it.sku, name: it.name, unitCost: it.unitCost, qty }],
-            total: Number((it.unitCost * qty).toFixed(2))
+            items: cart,
+            total: Number(total.toFixed(2))
           });
-          saveState(); closeModal(); ui.tab = 'orders'; renderAll(); toast(`Created order ${id}`);
+          saveState(); closeModal(); ui.tab = 'orders'; renderAll(); toast(`Created ${id} (${cart.length} items)`);
         };
       });
+
 
       document.getElementById('btn-auto-reorder').addEventListener('click', () => {
         const reservedMap = getReservedMap();
