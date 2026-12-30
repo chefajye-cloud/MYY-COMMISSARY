@@ -328,26 +328,7 @@
         const badge = document.getElementById('sync-badge');
         const text = document.getElementById('sync-text');
         badge.className = 'sync-pill ' + (mode === 'synced' ? 'sync-synced' : mode === 'error' ? 'sync-error' : 'sync-syncing');
-        text.textContent = label;
-      }
-          if (!res.ok) throw new Error();
-          const rows = await res.json();
-          const remote = rows && rows[0] && rows[0].data;
-          if (remote && Array.isArray(remote.items) && remote.items.length > 0) {
-            state = remote;
-            try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) {}
-            renderAll();
-            setSyncUI('synced', 'Live Synced');
-          } else {
-            await fetch(SUPABASE_URL + '/rest/v1/app_state', {
-              method: 'POST',
-              headers: SB_HEADERS,
-              body: JSON.stringify({ id: 'main', data: state, updated_at: new Date().toISOString() })
-            });
-            setSyncUI('synced', 'Live Synced');
-          }
-        } catch (e) {
-          setSyncUI('error',      let saveTimer = null;
+              let saveTimer = null;
       function saveState() {
         try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) {}
         clearTimeout(saveTimer);
@@ -397,7 +378,7 @@
 
       document.getElementById('sync-badge').style.cursor = 'pointer';
       document.getElementById('sync-badge').onclick = () => { pullFromSupabase(); toast('Refreshed from cloud'); };
- 'Offline (Local Mode)');
+
         }
       }
 
