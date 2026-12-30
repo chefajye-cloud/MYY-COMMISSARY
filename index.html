@@ -328,7 +328,10 @@
         const badge = document.getElementById('sync-badge');
         const text = document.getElementById('sync-text');
         badge.className = 'sync-pill ' + (mode === 'synced' ? 'sync-synced' : mode === 'error' ? 'sync-error' : 'sync-syncing');
-              let saveTimer = null;
+text.textContent = label;
+      }
+
+      let saveTimer = null;
       function saveState() {
         try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) {}
         clearTimeout(saveTimer);
