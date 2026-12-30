@@ -383,6 +383,11 @@ text.textContent = label;
           const remote = rows && rows[0] && rows[0].data;
           if (remote && Array.isArray(remote.items) && remote.items.length > 0) {
             state = remote;
+                        if (!Array.isArray(state.locations) || !state.locations.length) state.locations = [...DEFAULT_LOCATIONS];
+            if (!state.locations.includes(COMMISSARY_LOC)) state.locations.unshift(COMMISSARY_LOC);
+            if (!Array.isArray(state.orders)) state.orders = [];
+            if (!Array.isArray(state.movements)) state.movements = [];
+
             try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) {}
             renderAll();
             setSyncUI('synced', 'Live Synced');
