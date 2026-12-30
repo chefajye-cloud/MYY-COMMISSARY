@@ -406,43 +406,48 @@ text.textContent = label;
       const money = n => '₱' + (Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-                 const LOCATIONS = [
+                       const COMMISSARY_LOC = 'MYY COMMISSARY (V. LUNA)';
+      const DEFAULT_LOCATIONS = [
         'MYY COMMISSARY (V. LUNA)',
         'MYY SGT. ESGUERRA',
         'LOLA OTE SGT. ESGUERRA'
       ];
-      const DEFAULT_STAFF = [
-        'Chef Auner',
-        'Commi Staff 1',
-        'Driver / Rider',
-        'Branch Staff (MYY)',
-        'Branch Staff (Lola Ote)'
-      ];
-      if (!ui.location) ui.location = 'MYY COMMISSARY (V. LUNA)';
+      if (!state.locations || !Array.isArray(state.locations) || !state.locations.length) {
+        state.locations = [...DEFAULT_LOCATIONS];
+      }
+      if (!state.locations.includes(COMMISSARY_LOC)) {
+        state.locations.unshift(COMMISSARY_LOC);
+      }
+      if (!ui.location || !state.locations.includes(ui.location)) {
+        ui.location = COMMISSARY_LOC;
+      }
       if (!ui.movLocation) ui.movLocation = 'ALL';
       if (!ui.movSearch) ui.movSearch = '';
-      if (!state.staffList || !Array.isArray(state.staffList)) state.staffList = [...DEFAULT_STAFF];
-      let currentUser = localStorage.getItem('myy_active_user') || state.staffList[0] || 'Chef Auner';
+      let lastTypedUser = localStorage.getItem('myy_last_user') || '';
+
+      function getBranchesOnly() {
+        return state.locations.filter(l => l !== COMMISSARY_LOC);
+      }
 
       function getLocStock(it, loc = ui.location) {
         if (!it.stocks) {
-          it.stocks = { 'MYY COMMISSARY (V. LUNA)': Number(it.stock) || 0 };
+          it.stocks = { [COMMISSARY_LOC]: Number(it.stock) || 0 };
         }
-        return Number(it.stocks[loc] ?? (loc === 'MYY COMMISSARY (V. LUNA)' ? it.stock : 0)) || 0;
+        return Number(it.stocks[loc] ?? (loc === COMMISSARY_LOC ? it.stock : 0)) || 0;
       }
 
       function setLocStock(it, loc, val) {
         if (!it.stocks) {
-          it.stocks = { 'MYY COMMISSARY (V. LUNA)': Number(it.stock) || 0 };
+          it.stocks = { [COMMISSARY_LOC]: Number(it.stock) || 0 };
         }
         const clean = Number((Number(val) || 0).toFixed(2));
         it.stocks[loc] = clean;
-        if (loc === 'MYY COMMISSARY (V. LUNA)') it.stock = clean;
+        if (loc === COMMISSARY_LOC) it.stock = clean;
       }
 
       function getReservedMap() {
         const map = {};
-        if (ui.location !== 'MYY COMMISSARY (V. LUNA)') return map;
+        if (ui.location !== COMMISSARY_LOC) return map;
         state.orders.filter(o => o.status === 'Confirmed').forEach(o => {
           o.items.forEach(line => { map[line.sku] = (map[line.sku] || 0) + Number(line.qty || 0); });
         });
@@ -462,48 +467,89 @@ text.textContent = label;
         const catSel = document.getElementById('category-select');
         if (!catSel) return;
 
-        if (!document.getElementById('location-select')) {
-          const locSel = document.createElement('select');
+        let locSel = document.getElementById('location-select');
+        if (!locSel) {
+          locSel = document.createElement('select');
           locSel.id = 'location-select';
           locSel.className = catSel.className;
           locSel.style.cssText = 'font-weight:700;border-color:#dc2626;color:#18181b';
-          locSel.innerHTML = LOCATIONS.map(l => `<option value="${esc(l)}">📍 ${esc(l)}</option>`).join('');
-          locSel.value = ui.location;
-          locSel.onchange = e => { ui.location = e.target.value; renderAll(); };
           catSel.parentNode.insertBefore(locSel, catSel);
         }
+        locSel.innerHTML = state.locations.map(l => `<option value="${esc(l)}">📍 ${esc(l)}</option>`).join('');
+        locSel.value = ui.location;
+        locSel.onchange = e => { ui.location = e.target.value; renderAll(); };
 
-        let userSel = document.getElementById('active-user-select');
-        if (!userSel) {
-          userSel = document.createElement('select');
-          userSel.id = 'active-user-select';
-          userSel.className = catSel.className;
-          userSel.style.cssText = 'font-weight:700;border-color:#2563eb;color:#1e3a8a';
-          catSel.parentNode.insertBefore(userSel, catSel);
+        if (!document.getElementById('btn-manage-branches')) {
+          const brBtn = document.createElement('button');
+          brBtn.id = 'btn-manage-branches';
+          brBtn.type = 'button';
+          brBtn.className = 'btn';
+          brBtn.style.cssText = 'font-size:12px;padding:7px 10px';
+          brBtn.textContent = '🏢 Branches';
+          brBtn.onclick = openBranchManagerModal;
+          catSel.parentNode.insertBefore(brBtn, catSel);
         }
-        const list = state.staffList && state.staffList.length ? state.staffList : DEFAULT_STAFF;
-        if (!list.includes(currentUser)) list.unshift(currentUser);
-        userSel.innerHTML = list.map(u => `<option value="${esc(u)}">👤 ${esc(u)}</option>`).join('') +
-          `<option value="__ADD_STAFF__">+ Add Staff Name...</option>`;
-        userSel.value = currentUser;
-        userSel.onchange = e => {
-          if (e.target.value === '__ADD_STAFF__') {
-            const name = prompt('Enter new staff or driver name:');
-            if (name && name.trim()) {
-              const clean = name.trim();
-              if (!state.staffList) state.staffList = [...DEFAULT_STAFF];
-              if (!state.staffList.includes(clean)) state.staffList.push(clean);
-              currentUser = clean;
-              localStorage.setItem('myy_active_user', currentUser);
-              saveState();
+      }
+
+      function openBranchManagerModal() {
+        function renderBranchList() {
+          const branches = getBranchesOnly();
+          openModal('Manage Branches', `
+            <div>
+              <form id="form-add-branch" style="display:flex;gap:8px;margin-bottom:14px">
+                <input id="new-branch-name" type="text" placeholder="Enter new branch name..." required style="flex:1;padding:8px 10px;border:1px solid #d4d4d8;border-radius:8px;font-size:13px" />
+                <button type="submit" class="btn btn-red">+ Add</button>
+              </form>
+              <div style="font-size:11px;font-weight:700;color:#71717a;margin-bottom:6px;text-transform:uppercase">Active Locations</div>
+              <div style="border:1px solid #e4e4e7;border-radius:10px;overflow:hidden">
+                <div style="padding:10px 12px;border-bottom:1px solid #f4f4f5;display:flex;justify-content:space-between;align-items:center;background:#fafafa">
+                  <strong style="font-size:12.5px">🏭 ${esc(COMMISSARY_LOC)}</strong>
+                  <span style="font-size:11px;color:#71717a">Central Kitchen</span>
+                </div>
+                ${branches.length ? branches.map(b => `
+                  <div style="padding:10px 12px;border-bottom:1px solid #f4f4f5;display:flex;justify-content:space-between;align-items:center">
+                    <span style="font-size:12.5px;font-weight:600">🏪 ${esc(b)}</span>
+                    <button type="button" data-del-branch="${esc(b)}" class="btn" style="padding:4px 8px;font-size:11px;color:#e11d48;border-color:#fecdd3">Remove</button>
+                  </div>
+                `).join('') : `<div style="padding:14px;text-align:center;color:#a1a1aa;font-size:12px">No branches added yet.</div>`}
+              </div>
+            </div>
+          `);
+
+          document.getElementById('form-add-branch').onsubmit = ev => {
+            ev.preventDefault();
+            const raw = document.getElementById('new-branch-name').value.trim().toUpperCase();
+            if (!raw) return;
+            if (state.locations.includes(raw)) {
+              toast('Branch already exists!');
+              return;
             }
+            state.locations.push(raw);
+            state.items.forEach(it => {
+              if (!it.stocks) it.stocks = { [COMMISSARY_LOC]: Number(it.stock) || 0 };
+              if (it.stocks[raw] === undefined) it.stocks[raw] = 0;
+            });
+            saveState();
             renderAll();
-          } else {
-            currentUser = e.target.value;
-            localStorage.setItem('myy_active_user', currentUser);
-            toast(`Active user: ${currentUser}`);
-          }
-        };
+            renderBranchList();
+            toast(`Added branch: ${raw}`);
+          };
+
+          document.querySelectorAll('[data-del-branch]').forEach(btn => {
+            btn.onclick = () => {
+              const target = btn.dataset.delBranch;
+              if (!confirm(`Remove branch "${target}"?`)) return;
+              state.locations = state.locations.filter(l => l !== target);
+              if (ui.location === target) ui.location = COMMISSARY_LOC;
+              if (ui.movLocation === target) ui.movLocation = 'ALL';
+              saveState();
+              renderAll();
+              renderBranchList();
+              toast(`Removed branch: ${target}`);
+            };
+          });
+        }
+        renderBranchList();
       }
 
       function renderKPIs() {
@@ -568,7 +614,7 @@ text.textContent = label;
           return matchQ && matchCat && matchSt;
         });
 
-        document.getElementById('showing-label').textContent = `Showing ${filtered.length} of ${state.items.length} SKUs · ${ui.location} (User: ${currentUser})`;
+        document.getElementById('showing-label').textContent = `Showing ${filtered.length} of ${state.items.length} SKUs · ${ui.location}`;
 
         document.getElementById('inventory-tbody').innerHTML = filtered.map(it => {
           const curStock = getLocStock(it, ui.location);
@@ -649,11 +695,11 @@ text.textContent = label;
                   </div>
                 `).join('')}
               </div>
-              ${(o.createdBy || o.dispatchedBy || o.deliveredBy || o.receivedBy) ? `
+              ${(o.createdBy || o.preparedBy || o.deliveredBy || o.receivedBy) ? `
                 <div style="background:#fafafa;border:1px solid #f4f4f5;border-radius:8px;padding:6px 8px;font-size:10.5px;color:#52525b;display:flex;flex-direction:column;gap:2px;margin-bottom:6px">
                   ${o.createdBy ? `<div>📝 Ordered by: <strong>${esc(o.createdBy)}</strong></div>` : ''}
-                  ${o.dispatchedBy ? `<div>📦 Dispatched by: <strong>${esc(o.dispatchedBy)}</strong></div>` : ''}
-                  ${o.deliveredBy ? `<div>🚚 Delivered by: <strong>${esc(o.deliveredBy)}</strong></div>` : ''}
+                  ${o.preparedBy ? `<div>👨‍🍳 Prepared by (Commi): <strong>${esc(o.preparedBy)}</strong></div>` : ''}
+                  ${o.deliveredBy ? `<div>🚚 Driver / Delivered by: <strong>${esc(o.deliveredBy)}</strong></div>` : ''}
                   ${o.receivedBy ? `<div>✅ Received by: <strong>${esc(o.receivedBy)}</strong></div>` : ''}
                 </div>
               ` : ''}
@@ -663,7 +709,7 @@ text.textContent = label;
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <button data-receipt-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px">🖨 Receipt</button>
                 ${o.status === 'Confirmed' ? `<button data-edit-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px">✎ Edit</button>` : ''}
-                ${o.status === 'Confirmed' ? `<button data-dispatch-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px;border-color:#2563eb;color:#1d4ed8">🚚 Dispatch</button>` : ''}
+                ${o.status === 'Confirmed' ? `<button data-dispatch-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px;border-color:#2563eb;color:#1d4ed8">🚚 Prepare &amp; Dispatch</button>` : ''}
                 ${(o.status === 'Confirmed' || o.status === 'In Transit') ? `<button data-ship-order="${esc(o.id)}" class="btn btn-green">✅ Receive at Branch</button>` : `<span style="font-size:11px;color:#16a34a;font-weight:700">Completed</span>`}
               </div>
             </div>
@@ -677,7 +723,7 @@ text.textContent = label;
           <div style="padding:12px 16px;border-bottom:1px solid #e4e4e7;background:#fafafa;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <select id="mov-loc-filter" style="padding:7px 10px;border:1px solid #d4d4d8;border-radius:8px;font-size:12px;font-weight:600;background:#fff">
               <option value="ALL">All Locations</option>
-              ${LOCATIONS.map(l => `<option value="${esc(l)}" ${ui.movLocation === l ? 'selected' : ''}>📍 ${esc(l)}</option>`).join('')}
+              ${state.locations.map(l => `<option value="${esc(l)}" ${ui.movLocation === l ? 'selected' : ''}>📍 ${esc(l)}</option>`).join('')}
             </select>
             <input id="mov-search-input" type="text" value="${esc(ui.movSearch)}" placeholder="Filter by SKU, item, DR#, or staff name..." style="flex:1;min-width:180px;padding:7px 10px;border:1px solid #d4d4d8;border-radius:8px;font-size:12px" />
           </div>
@@ -746,26 +792,24 @@ text.textContent = label;
       document.getElementById('modal-close').addEventListener('click', closeModal);
       overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
 
-      function staffOptionsHtml(selectedName = currentUser) {
-        const list = state.staffList && state.staffList.length ? state.staffList : DEFAULT_STAFF;
-        return list.map(u => `<option value="${esc(u)}" ${u === selectedName ? 'selected' : ''}>${esc(u)}</option>`).join('');
+      function branchSelectOptions(selectedBranch) {
+        const branches = getBranchesOnly();
+        const list = branches.length ? branches : [COMMISSARY_LOC];
+        return list.map(b => `<option value="${esc(b)}" ${b === selectedBranch ? 'selected' : ''}>${esc(b)}</option>`).join('');
       }
 
       function openOrderCartModal(existingOrder = null) {
         let cart = existingOrder ? existingOrder.items.map(x => ({ ...x })) : [];
         const modalTitle = existingOrder ? `Edit Order · ${existingOrder.id}` : 'Create Commissary Order (Cart)';
+        const defaultBranch = existingOrder ? existingOrder.branch : (getBranchesOnly()[0] || COMMISSARY_LOC);
         openModal(modalTitle, `
           <div>
             <div class="grid-2">
               <div class="field"><label>Deliver To Branch</label>
-                <select id="cart-branch">
-                  <option value="MYY SGT. ESGUERRA">MYY SGT. ESGUERRA</option>
-                  <option value="LOLA OTE SGT. ESGUERRA">LOLA OTE SGT. ESGUERRA</option>
-                  <option value="MYY COMMISSARY (V. LUNA)">MYY COMMISSARY (V. LUNA)</option>
-                </select>
+                <select id="cart-branch">${branchSelectOptions(defaultBranch)}</select>
               </div>
-              <div class="field"><label>Ordered By (Staff)</label>
-                <select id="cart-user">${staffOptionsHtml(existingOrder?.createdBy || currentUser)}</select>
+              <div class="field"><label>Ordered By (Full Name)</label>
+                <input id="cart-user" type="text" required placeholder="Type name who ordered..." value="${esc(existingOrder?.createdBy || lastTypedUser)}" />
               </div>
             </div>
             <div class="field" style="margin-bottom:8px">
@@ -790,10 +834,6 @@ text.textContent = label;
           </div>
         `);
 
-        if (existingOrder) {
-          document.getElementById('cart-branch').value = existingOrder.branch;
-        }
-
         const skuSelect = document.getElementById('cart-sku');
         const searchInput = document.getElementById('cart-search');
 
@@ -803,7 +843,7 @@ text.textContent = label;
             !q || i.sku.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)
           );
           skuSelect.innerHTML = matches.length
-            ? matches.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.name)} (Commi: ${getLocStock(i, 'MYY COMMISSARY (V. LUNA)')})</option>`).join('')
+            ? matches.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.name)} (Commi: ${getLocStock(i, COMMISSARY_LOC)})</option>`).join('')
             : `<option value="">No matching items</option>`;
         }
         populateSkuOptions();
@@ -862,13 +902,17 @@ text.textContent = label;
 
         document.getElementById('cart-submit-btn').onclick = () => {
           if (!cart.length) { toast('Add at least one item to the cart first!'); return; }
+          const orderedBy = document.getElementById('cart-user').value.trim();
+          if (!orderedBy) { toast('Please type the name of the person who ordered!'); document.getElementById('cart-user').focus(); return; }
+          lastTypedUser = orderedBy;
+          localStorage.setItem('myy_last_user', orderedBy);
+
           const total = Number(cart.reduce((s, c) => s + c.qty * c.unitCost, 0).toFixed(2));
-          const orderedBy = document.getElementById('cart-user').value;
           if (existingOrder) {
             existingOrder.branch = document.getElementById('cart-branch').value;
             existingOrder.items = cart;
             existingOrder.total = total;
-            existingOrder.editedBy = orderedBy;
+            existingOrder.createdBy = orderedBy;
             saveState(); closeModal(); renderAll(); toast(`Updated ${existingOrder.id}`);
           } else {
             const id = 'DR' + String(state.nextPo++).padStart(3, '0');
@@ -902,7 +946,7 @@ text.textContent = label;
             <form id="form-adjust">
               <div style="font-size:11px;color:#dc2626;font-weight:700;margin-bottom:4px">📍 ${esc(ui.location)}</div>
               <div style="font-weight:700;margin-bottom:12px">${esc(it.name)} (Current On Hand: ${curStock})</div>
-              <div class="field"><label>Updated By (Staff)</label><select name="user">${staffOptionsHtml(currentUser)}</select></div>
+              <div class="field"><label>Updated By (Staff Name)</label><input name="user" type="text" required placeholder="Type your name..." value="${esc(lastTypedUser)}" /></div>
               <div class="field"><label>Adjustment (+ to add, - to deduct)</label><input name="delta" type="number" step="any" required placeholder="e.g. 10 or -2" /></div>
               <div class="field"><label>Note / Reason</label><input name="note" type="text" placeholder="Kitchen usage, spoilage, physical count..." /></div>
               <button type="submit" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px">Save Adjustment</button>
@@ -912,7 +956,10 @@ text.textContent = label;
             ev.preventDefault();
             const delta = Number(ev.target.delta.value) || 0;
             if (!delta) return;
-            const staff = ev.target.user.value;
+            const staff = ev.target.user.value.trim();
+            if (!staff) return;
+            lastTypedUser = staff;
+            localStorage.setItem('myy_last_user', staff);
             const nextVal = Number((curStock + delta).toFixed(2));
             setLocStock(it, ui.location, nextVal);
             state.movements.unshift({
@@ -980,40 +1027,43 @@ text.textContent = label;
         if (dispBtn) {
           const ord = state.orders.find(o => o.id === dispBtn.dataset.dispatchOrder);
           if (!ord) return;
-          openModal(`Dispatch Order · ${ord.id}`, `
+          openModal(`Prepare & Dispatch · ${ord.id}`, `
             <form id="form-dispatch">
-              <div style="font-size:12px;margin-bottom:12px">Confirm dispatch of <strong>${ord.items.length} item(s)</strong> to <strong>${esc(ord.branch)}</strong>. This deducts stock from Commissary.</div>
-              <div class="field"><label>Dispatched By (Commissary Staff)</label><select name="dispatchedBy">${staffOptionsHtml(currentUser)}</select></div>
-              <div class="field"><label>Delivered By (Driver / Rider)</label><select name="deliveredBy">${staffOptionsHtml('Driver / Rider')}</select></div>
+              <div style="font-size:12px;margin-bottom:12px">Confirm preparation &amp; dispatch of <strong>${ord.items.length} item(s)</strong> to <strong>${esc(ord.branch)}</strong>. This deducts stock from Commissary.</div>
+              <div class="field"><label>Prepared By (Commissary Staff Name)</label><input name="preparedBy" type="text" required placeholder="Type name who prepared items..." value="${esc(ord.preparedBy || lastTypedUser)}" /></div>
+              <div class="field"><label>Delivered By (Driver / Rider Name)</label><input name="deliveredBy" type="text" required placeholder="Type driver or rider name..." value="${esc(ord.deliveredBy || '')}" /></div>
               <button type="submit" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px">Confirm Dispatch &amp; Deduct Commissary Stock</button>
             </form>
           `);
           document.getElementById('form-dispatch').onsubmit = ev => {
             ev.preventDefault();
-            const commiLoc = 'MYY COMMISSARY (V. LUNA)';
-            const dispStaff = ev.target.dispatchedBy.value;
-            const delivStaff = ev.target.deliveredBy.value;
+            const prepStaff = ev.target.preparedBy.value.trim();
+            const delivStaff = ev.target.deliveredBy.value.trim();
+            if (!prepStaff || !delivStaff) return;
+            lastTypedUser = prepStaff;
+            localStorage.setItem('myy_last_user', prepStaff);
+
             ord.status = 'In Transit';
-            ord.dispatchedBy = dispStaff;
+            ord.preparedBy = prepStaff;
             ord.deliveredBy = delivStaff;
             ord.dispatchedAt = Date.now();
             ord.items.forEach(line => {
               const it = state.items.find(x => x.sku === line.sku);
               const qty = Number(line.qty) || 0;
               if (it && qty > 0) {
-                setLocStock(it, commiLoc, getLocStock(it, commiLoc) - qty);
+                setLocStock(it, COMMISSARY_LOC, getLocStock(it, COMMISSARY_LOC) - qty);
                 state.movements.unshift({
                   sku: it.sku,
                   name: it.name,
-                  location: commiLoc,
-                  user: dispStaff,
+                  location: COMMISSARY_LOC,
+                  user: prepStaff,
                   delta: -qty,
-                  note: `[${commiLoc}] Dispatched ${ord.id} to ${ord.branch} (Driver: ${delivStaff})`,
+                  note: `[${COMMISSARY_LOC}] Prepared by ${prepStaff}, dispatched ${ord.id} to ${ord.branch} (Driver: ${delivStaff})`,
                   ts: Date.now()
                 });
               }
             });
-            saveState(); closeModal(); renderAll(); toast(`${ord.id} dispatched by ${dispStaff}`);
+            saveState(); closeModal(); renderAll(); toast(`${ord.id} prepared by ${prepStaff} & dispatched!`);
           };
           return;
         }
@@ -1034,8 +1084,9 @@ text.textContent = label;
                   <div style="color:#71717a;font-size:11px">Date: ${esc(ord.date)}</div>
                 </div>
               </div>
-              <div style="margin-bottom:12px;display:flex;justify-content:space-between">
+              <div style="margin-bottom:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
                 <div><span style="color:#71717a">Deliver To:</span> <strong>${esc(ord.branch)}</strong></div>
+                <div><span style="color:#71717a">Ordered By:</span> <strong>${esc(ord.createdBy || '—')}</strong></div>
                 <div><span style="color:#71717a">Status:</span> <strong>${esc(ord.status === 'Shipped' ? 'Received' : ord.status)}</strong></div>
               </div>
               <table style="width:100%;border-collapse:collapse;margin-bottom:12px;font-size:12px">
@@ -1063,7 +1114,7 @@ text.textContent = label;
                 <span>${money(ord.total)}</span>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;padding-top:10px;font-size:10.5px;color:#52525b">
-                <div>Dispatched By:<div style="border-bottom:1px solid #71717a;height:20px;margin-bottom:3px;font-weight:700;color:#18181b;padding-top:4px">${esc(ord.dispatchedBy || '')}</div>Commissary Staff</div>
+                <div>Prepared By:<div style="border-bottom:1px solid #71717a;height:20px;margin-bottom:3px;font-weight:700;color:#18181b;padding-top:4px">${esc(ord.preparedBy || '')}</div>Commissary Staff</div>
                 <div>Delivered By:<div style="border-bottom:1px solid #71717a;height:20px;margin-bottom:3px;font-weight:700;color:#18181b;padding-top:4px">${esc(ord.deliveredBy || '')}</div>Driver / Rider</div>
                 <div>Received By:<div style="border-bottom:1px solid #71717a;height:20px;margin-bottom:3px;font-weight:700;color:#18181b;padding-top:4px">${esc(ord.receivedBy || '')}</div>Branch Receiver</div>
               </div>
@@ -1081,21 +1132,24 @@ text.textContent = label;
           openModal(`Receive Order · ${ord.id}`, `
             <form id="form-receive">
               <div style="font-size:12px;margin-bottom:12px">Confirm receipt at <strong>${esc(ord.branch)}</strong>. Stock will be added to <strong>${esc(ord.branch)}</strong>${alreadyDispatched ? '' : ' and deducted from Commissary'}.</div>
-              ${alreadyDispatched ? '' : `<div class="field"><label>Dispatched By (Commissary Staff)</label><select name="dispatchedBy">${staffOptionsHtml(ord.dispatchedBy || currentUser)}</select></div>`}
-              <div class="field"><label>Delivered By (Driver / Rider)</label><select name="deliveredBy">${staffOptionsHtml(ord.deliveredBy || 'Driver / Rider')}</select></div>
-              <div class="field"><label>Received By (Branch Staff)</label><select name="receivedBy">${staffOptionsHtml(currentUser)}</select></div>
+              ${alreadyDispatched ? '' : `<div class="field"><label>Prepared By (Commissary Staff Name)</label><input name="preparedBy" type="text" required placeholder="Type commissary staff name..." value="${esc(ord.preparedBy || '')}" /></div>`}
+              <div class="field"><label>Delivered By (Driver / Rider Name)</label><input name="deliveredBy" type="text" required placeholder="Type driver or rider name..." value="${esc(ord.deliveredBy || '')}" /></div>
+              <div class="field"><label>Received By (Branch Receiver Name)</label><input name="receivedBy" type="text" required placeholder="Type branch receiver name..." value="${esc(lastTypedUser)}" /></div>
               <button type="submit" class="btn btn-green" style="width:100%;justify-content:center;border-radius:10px">✅ Confirm Receipt &amp; Update Stock</button>
             </form>
           `);
           document.getElementById('form-receive').onsubmit = ev => {
             ev.preventDefault();
-            const commiLoc = 'MYY COMMISSARY (V. LUNA)';
-            const dispStaff = alreadyDispatched ? ord.dispatchedBy : ev.target.dispatchedBy.value;
-            const delivStaff = ev.target.deliveredBy.value;
-            const recvStaff = ev.target.receivedBy.value;
+            const prepStaff = alreadyDispatched ? ord.preparedBy : ev.target.preparedBy.value.trim();
+            const delivStaff = ev.target.deliveredBy.value.trim();
+            const recvStaff = ev.target.receivedBy.value.trim();
+            if (!prepStaff || !delivStaff || !recvStaff) return;
+
+            lastTypedUser = recvStaff;
+            localStorage.setItem('myy_last_user', recvStaff);
 
             ord.status = 'Shipped';
-            ord.dispatchedBy = dispStaff;
+            ord.preparedBy = prepStaff;
             ord.deliveredBy = delivStaff;
             ord.receivedBy = recvStaff;
             ord.receivedAt = Date.now();
@@ -1105,18 +1159,18 @@ text.textContent = label;
               const qty = Number(line.qty) || 0;
               if (it && qty > 0) {
                 if (!alreadyDispatched) {
-                  setLocStock(it, commiLoc, getLocStock(it, commiLoc) - qty);
+                  setLocStock(it, COMMISSARY_LOC, getLocStock(it, COMMISSARY_LOC) - qty);
                   state.movements.unshift({
                     sku: it.sku,
                     name: it.name,
-                    location: commiLoc,
-                    user: dispStaff,
+                    location: COMMISSARY_LOC,
+                    user: prepStaff,
                     delta: -qty,
-                    note: `[${commiLoc}] Dispatched ${ord.id} to ${ord.branch} (Driver: ${delivStaff})`,
+                    note: `[${COMMISSARY_LOC}] Prepared by ${prepStaff}, dispatched ${ord.id} to ${ord.branch} (Driver: ${delivStaff})`,
                     ts: Date.now()
                   });
                 }
-                if (ord.branch !== commiLoc) {
+                if (ord.branch !== COMMISSARY_LOC) {
                   setLocStock(it, ord.branch, getLocStock(it, ord.branch) + qty);
                   state.movements.unshift({
                     sku: it.sku,
@@ -1124,7 +1178,7 @@ text.textContent = label;
                     location: ord.branch,
                     user: recvStaff,
                     delta: qty,
-                    note: `[${ord.branch}] Received ${ord.id} (Delivered by: ${delivStaff})`,
+                    note: `[${ord.branch}] Received ${ord.id} (Driver: ${delivStaff})`,
                     ts: Date.now()
                   });
                 }
@@ -1157,6 +1211,8 @@ text.textContent = label;
         document.getElementById('form-new-sku').onsubmit = ev => {
           ev.preventDefault();
           const sku = ev.target.sku.value.trim().toUpperCase();
+          const initStocks = {};
+          state.locations.forEach(l => { initStocks[l] = 0; });
           state.items.push({
             id: sku.toLowerCase(),
             sku,
@@ -1165,7 +1221,7 @@ text.textContent = label;
             supplier: 'COMMI VLUNA',
             unitCost: Number(ev.target.unitCost.value) || 0,
             stock: 0,
-            stocks: { 'MYY COMMISSARY (V. LUNA)': 0, 'MYY SGT. ESGUERRA': 0, 'LOLA OTE SGT. ESGUERRA': 0 },
+            stocks: initStocks,
             target: Number(ev.target.target.value) || 5,
             reorderPt: Number(ev.target.reorderPt.value) || 5
           });
@@ -1188,14 +1244,20 @@ text.textContent = label;
           }
         });
         if (!lines.length) { toast('All items are above reorder point!'); return; }
+        const orderedBy = prompt('Enter name of person placing this auto-reorder:', lastTypedUser);
+        if (!orderedBy || !orderedBy.trim()) return;
+        lastTypedUser = orderedBy.trim();
+        localStorage.setItem('myy_last_user', lastTypedUser);
+
         const id = 'DR' + String(state.nextPo++).padStart(3, '0');
         const total = lines.reduce((s, l) => s + l.qty * l.unitCost, 0);
+        const defaultBranch = ui.location === COMMISSARY_LOC ? (getBranchesOnly()[0] || COMMISSARY_LOC) : ui.location;
         state.orders.unshift({
           id,
-          branch: ui.location === 'MYY COMMISSARY (V. LUNA)' ? 'MYY SGT. ESGUERRA' : ui.location,
+          branch: defaultBranch,
           status: 'Confirmed',
           date: new Date().toISOString().slice(0, 10),
-          createdBy: currentUser,
+          createdBy: lastTypedUser,
           items: lines,
           total: Number(total.toFixed(2))
         });
@@ -1210,6 +1272,7 @@ text.textContent = label;
         }
       }, 10000);
     })();
+
 
 
   </script>
