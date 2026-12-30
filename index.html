@@ -340,7 +340,8 @@ text.textContent = label;
           try {
             const res = await fetch(SUPABASE_URL + '/rest/v1/app_state', {
               method: 'POST',
-              headers: SB_HEADERS,
+              headers: { ...SB_HEADERS, 'Prefer': 'resolution=merge-duplicates' },
+
               body: JSON.stringify({ id: 'main', data: state, updated_at: new Date().toISOString() })
             });
             if (!res.ok) throw new Error();
@@ -369,7 +370,8 @@ text.textContent = label;
           } else {
             await fetch(SUPABASE_URL + '/rest/v1/app_state', {
               method: 'POST',
-              headers: SB_HEADERS,
+              headers: { ...SB_HEADERS, 'Prefer': 'resolution=merge-duplicates' },
+
               body: JSON.stringify({ id: 'main', data: state, updated_at: new Date().toISOString() })
             });
             setSyncUI('synced', 'Live Synced');
