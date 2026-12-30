@@ -537,7 +537,7 @@ text.textContent = label;
         }).join('');
       }
 
-      function renderOrders() {
+            function renderOrders() {
         const grid = document.getElementById('orders-grid');
         if (!state.orders.length) {
           grid.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;text-align:center;padding:32px">No orders yet. Click <strong>+ New Order</strong> to create one.</div>`;
@@ -562,9 +562,12 @@ text.textContent = label;
                 `).join('')}
               </div>
             </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid #f4f4f5;padding-top:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;border-top:1px solid #f4f4f5;padding-top:10px;flex-wrap:wrap">
               <strong class="tabular" style="font-size:14px">${money(o.total)}</strong>
-              ${o.status === 'Confirmed' ? `<button data-ship-order="${esc(o.id)}" class="btn btn-green">Mark Shipped &amp; Add Stock</button>` : `<span style="font-size:11px;color:#a1a1aa">Completed</span>`}
+              <div style="display:flex;gap:6px;align-items:center">
+                <button data-receipt-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px">🖨 Receipt</button>
+                ${o.status === 'Confirmed' ? `<button data-ship-order="${esc(o.id)}" class="btn btn-green">Mark Shipped &amp; Add Stock</button>` : `<span style="font-size:11px;color:#a1a1aa">Completed</span>`}
+              </div>
             </div>
           </div>
         `).join('');
@@ -680,6 +683,60 @@ text.textContent = label;
         }
 
         const shipBtn = e.target.closest('[data-ship-order]');
+                const rcptBtn = e.target.closest('[data-receipt-order]');
+        if (rcptBtn) {
+          const ord = state.orders.find(o => o.id === rcptBtn.dataset.receiptOrder);
+          if (!ord) return;
+          openModal(`Delivery Receipt · ${ord.id}`, `
+            <div id="printable-dr" style="border:1px solid #e4e4e7;border-radius:10px;padding:16px;background:#fff;color:#18181b;font-size:12px">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #18181b;padding-bottom:10px;margin-bottom:12px">
+                <div>
+                  <div style="font-weight:900;font-size:15px;letter-spacing:0.02em">MYY COMMISSARY</div>
+                  <div style="color:#71717a;font-size:11px">V. Luna, Quezon City · Delivery Receipt</div>
+                </div>
+                <div style="text-align:right">
+                  <div style="font-weight:800;font-size:14px;color:#dc2626">${esc(ord.id)}</div>
+                  <div style="color:#71717a;font-size:11px">Date: ${esc(ord.date)}</div>
+                </div>
+              </div>
+              <div style="margin-bottom:12px;display:flex;justify-content:space-between">
+                <div><span style="color:#71717a">Deliver To:</span> <strong>${esc(ord.branch)}</strong></div>
+                <div><span style="color:#71717a">Status:</span> <strong>${esc(ord.status)}</strong></div>
+              </div>
+              <table style="width:100%;border-collapse:collapse;margin-bottom:12px;font-size:12px">
+                <thead>
+                  <tr style="border-bottom:1px solid #d4d4d8;text-align:left;color:#52525b">
+                    <th style="padding:6px 4px">Qty</th>
+                    <th style="padding:6px 4px">SKU / Item</th>
+                    <th style="padding:6px 4px;text-align:right">Unit</th>
+                    <th style="padding:6px 4px;text-align:right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${ord.items.map(l => `
+                    <tr style="border-bottom:1px solid #f4f4f5">
+                      <td style="padding:6px 4px;font-weight:700">${l.qty}</td>
+                      <td style="padding:6px 4px">${esc(l.sku)} · ${esc(l.name)}</td>
+                      <td style="padding:6px 4px;text-align:right">${money(l.unitCost)}</td>
+                      <td style="padding:6px 4px;text-align:right;font-weight:600">${money(l.qty * l.unitCost)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+              <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;border-top:2px solid #18181b;padding-top:8px;margin-bottom:18px">
+                <span>TOTAL AMOUNT</span>
+                <span>${money(ord.total)}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;padding-top:12px;font-size:11px;color:#52525b">
+                <div>Prepared By:<div style="border-bottom:1px solid #71717a;height:22px;margin-bottom:4px"></div>Signature over Printed Name</div>
+                <div>Received By (Branch):<div style="border-bottom:1px solid #71717a;height:22px;margin-bottom:4px"></div>Signature &amp; Date Received</div>
+              </div>
+            </div>
+            <button type="button" onclick="window.print()" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px;margin-top:12px">🖨 Print / Save as PDF</button>
+          `);
+          return;
+        }
+
         if (shipBtn) {
           const ord = state.orders.find(o => o.id === shipBtn.dataset.shipOrder);
           if (!ord) return;
