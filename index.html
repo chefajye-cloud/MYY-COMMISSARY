@@ -406,8 +406,32 @@ text.textContent = label;
       const money = n => '₱' + (Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+           const LOCATIONS = [
+        'MYY COMMISSARY (V. LUNA)',
+        'MYY SGT. ESGUERRA',
+        'LOLA OTE SGT. ESGUERRA'
+      ];
+      if (!ui.location) ui.location = 'MYY COMMISSARY (V. LUNA)';
+
+      function getLocStock(it, loc = ui.location) {
+        if (!it.stocks) {
+          it.stocks = { 'MYY COMMISSARY (V. LUNA)': Number(it.stock) || 0 };
+        }
+        return Number(it.stocks[loc] ?? (loc === 'MYY COMMISSARY (V. LUNA)' ? it.stock : 0)) || 0;
+      }
+
+      function setLocStock(it, loc, val) {
+        if (!it.stocks) {
+          it.stocks = { 'MYY COMMISSARY (V. LUNA)': Number(it.stock) || 0 };
+        }
+        const clean = Number((Number(val) || 0).toFixed(2));
+        it.stocks[loc] = clean;
+        if (loc === 'MYY COMMISSARY (V. LUNA)') it.stock = clean;
+      }
+
       function getReservedMap() {
         const map = {};
+        if (ui.location !== 'MYY COMMISSARY (V. LUNA)') return map;
         state.orders.filter(o => o.status === 'Confirmed').forEach(o => {
           o.items.forEach(line => { map[line.sku] = (map[line.sku] || 0) + Number(line.qty || 0); });
         });
@@ -423,13 +447,28 @@ text.textContent = label;
         setTimeout(() => el.remove(), 2500);
       }
 
+      function ensureLocationSelector() {
+        const catSel = document.getElementById('category-select');
+        if (!catSel || document.getElementById('location-select')) return;
+        const locSel = document.createElement('select');
+        locSel.id = 'location-select';
+        locSel.className = catSel.className;
+        locSel.style.cssText = 'font-weight:700;border-color:#dc2626;color:#18181b';
+        locSel.innerHTML = LOCATIONS.map(l => `<option value="${esc(l)}">📍 ${esc(l)}</option>`).join('');
+        locSel.value = ui.location;
+        locSel.onchange = e => { ui.location = e.target.value; renderAll(); };
+        catSel.parentNode.insertBefore(locSel, catSel);
+      }
+
       function renderKPIs() {
+        ensureLocationSelector();
         const reservedMap = getReservedMap();
         let stockVal = 0, needReorder = 0, negAvail = 0;
         state.items.forEach(it => {
+          const curStock = getLocStock(it, ui.location);
           const res = reservedMap[it.sku] || 0;
-          const avail = it.stock - res;
-          stockVal += Math.max(0, it.stock) * it.unitCost;
+          const avail = curStock - res;
+          stockVal += Math.max(0, curStock) * it.unitCost;
           if (avail <= it.reorderPt) needReorder++;
           if (avail < 0) negAvail++;
         });
@@ -438,7 +477,7 @@ text.textContent = label;
         const outstandingVal = state.orders.filter(o => o.status === 'Confirmed' || o.status === 'Shipped').reduce((s, o) => s + o.total, 0);
 
         const cards = [
-          { label: 'Stock value at cost', val: money(stockVal), red: false },
+          { label: `Stock value (${ui.location.split(' ')[0]})`, val: money(stockVal), red: false },
           { label: 'Products needing reorder', val: needReorder, red: needReorder > 0 },
           { label: 'Confirmed order lines', val: confirmedLines, red: false },
           { label: 'Shipped sales value', val: money(shippedVal), red: false },
@@ -459,6 +498,7 @@ text.textContent = label;
       }
 
       function renderInventory() {
+        ensureLocationSelector();
         const reservedMap = getReservedMap();
         const cats = ['All Categories', ...new Set(state.items.map(i => i.category))];
         document.getElementById('category-select').innerHTML = cats.map(c =>
@@ -472,8 +512,9 @@ text.textContent = label;
 
         const q = ui.search.trim().toLowerCase();
         const filtered = state.items.filter(it => {
+          const curStock = getLocStock(it, ui.location);
           const res = reservedMap[it.sku] || 0;
-          const avail = it.stock - res;
+          const avail = curStock - res;
           const st = avail < 0 ? 'OVERSOLD' : avail <= it.reorderPt ? 'REORDER' : 'OK';
           const matchQ = !q || it.sku.toLowerCase().includes(q) || it.name.toLowerCase().includes(q) || it.supplier.toLowerCase().includes(q);
           const matchCat = ui.category === 'All Categories' || it.category === ui.category;
@@ -481,11 +522,12 @@ text.textContent = label;
           return matchQ && matchCat && matchSt;
         });
 
-        document.getElementById('showing-label').textContent = `Showing ${filtered.length} of ${state.items.length} SKUs`;
+        document.getElementById('showing-label').textContent = `Showing ${filtered.length} of ${state.items.length} SKUs · ${ui.location}`;
 
         document.getElementById('inventory-tbody').innerHTML = filtered.map(it => {
+          const curStock = getLocStock(it, ui.location);
           const res = reservedMap[it.sku] || 0;
-          const avail = it.stock - res;
+          const avail = curStock - res;
           const reorderQty = Math.max(0, it.target - avail);
           const pct = it.target > 0 ? Math.min(100, Math.max(0, (avail / it.target) * 100)) : 100;
           const isOversold = avail < 0;
@@ -507,7 +549,7 @@ text.textContent = label;
               </td>
               <td>
                 <div class="cat-name">${esc(it.category)}</div>
-                <div class="sup-name">${esc(it.supplier)}</div>
+                <div class="sup-name">${esc(ui.location)}</div>
               </td>
               <td class="tabular">
                 <div class="price-main">${money(it.unitCost)}</div>
@@ -515,7 +557,7 @@ text.textContent = label;
               </td>
               <td class="health-cell tabular">
                 <div class="health-top">
-                  <span>On Hand: <strong style="color:#27272a">${it.stock}</strong></span>
+                  <span>On Hand: <strong style="color:#27272a">${curStock}</strong></span>
                   <span>Target: <strong style="color:#27272a">${it.target}</strong></span>
                 </div>
                 <div class="bar-bg"><div class="bar-fill ${barCls}" style="width:${pct}%"></div></div>
@@ -528,7 +570,7 @@ text.textContent = label;
               <td class="tabular" style="text-align:center;font-weight:700;color:#3f3f46">${reorderQty}</td>
               <td>${badge}</td>
               <td style="text-align:right;white-space:nowrap">
-                <button data-adjust="${it.id}" class="act-btn" title="Adjust Stock">⇄</button>
+                <button data-adjust="${it.id}" class="act-btn" title="Adjust Stock at ${esc(ui.location)}">⇄</button>
                 <button data-edit="${it.id}" class="act-btn" title="Edit SKU">✎</button>
                 <button data-del="${it.id}" class="act-btn del" title="Delete SKU">🗑</button>
               </td>
@@ -537,7 +579,7 @@ text.textContent = label;
         }).join('');
       }
 
-            function renderOrders() {
+      function renderOrders() {
         const grid = document.getElementById('orders-grid');
         if (!state.orders.length) {
           grid.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;text-align:center;padding:32px">No orders yet. Click <strong>+ New Order</strong> to create one.</div>`;
@@ -564,9 +606,10 @@ text.textContent = label;
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;border-top:1px solid #f4f4f5;padding-top:10px;flex-wrap:wrap">
               <strong class="tabular" style="font-size:14px">${money(o.total)}</strong>
-              <div style="display:flex;gap:6px;align-items:center">
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <button data-receipt-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px">🖨 Receipt</button>
-                ${o.status === 'Confirmed' ? `<button data-ship-order="${esc(o.id)}" class="btn btn-green">Mark Shipped &amp; Add Stock</button>` : `<span style="font-size:11px;color:#a1a1aa">Completed</span>`}
+                ${o.status === 'Confirmed' ? `<button data-edit-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px">✎ Edit</button>` : ''}
+                ${o.status === 'Confirmed' ? `<button data-ship-order="${esc(o.id)}" class="btn btn-green">Receive &amp; Transfer Stock</button>` : `<span style="font-size:11px;color:#a1a1aa">Received</span>`}
               </div>
             </div>
           </div>
@@ -613,6 +656,133 @@ text.textContent = label;
       document.getElementById('modal-close').addEventListener('click', closeModal);
       overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
 
+      function openOrderCartModal(existingOrder = null) {
+        let cart = existingOrder ? existingOrder.items.map(x => ({ ...x })) : [];
+        const modalTitle = existingOrder ? `Edit Order · ${existingOrder.id}` : 'Create Commissary Order (Cart)';
+        openModal(modalTitle, `
+          <div>
+            <div class="field"><label>Deliver To Branch</label>
+              <select id="cart-branch">
+                <option value="MYY SGT. ESGUERRA">MYY SGT. ESGUERRA</option>
+                <option value="LOLA OTE SGT. ESGUERRA">LOLA OTE SGT. ESGUERRA</option>
+                <option value="MYY COMMISSARY (V. LUNA)">MYY COMMISSARY (V. LUNA)</option>
+              </select>
+            </div>
+            <div class="field" style="margin-bottom:8px">
+              <label>Search SKU or Item Name</label>
+              <input id="cart-search" type="text" placeholder="Type e.g. BEEF, SIOMAI, MYY004..." />
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 78px auto;gap:8px;align-items:end;margin-bottom:12px">
+              <div class="field" style="margin:0"><label>Select Item</label>
+                <select id="cart-sku"></select>
+              </div>
+              <div class="field" style="margin:0"><label>Qty</label><input id="cart-qty" type="number" min="0.5" step="any" value="1" /></div>
+              <button type="button" id="cart-add-btn" class="btn btn-red" style="height:38px">+ Add</button>
+            </div>
+            <div id="cart-list" style="border:1px solid #e4e4e7;border-radius:10px;padding:10px;min-height:60px;max-height:220px;overflow-y:auto;margin-bottom:12px;font-size:12px"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:14px;margin-bottom:12px">
+              <span>Order Total:</span>
+              <span id="cart-total">₱0.00</span>
+            </div>
+            <button type="button" id="cart-submit-btn" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px">
+              ${existingOrder ? 'Save Updated Order' : 'Submit Order & Generate DR'}
+            </button>
+          </div>
+        `);
+
+        if (existingOrder) {
+          document.getElementById('cart-branch').value = existingOrder.branch;
+        }
+
+        const skuSelect = document.getElementById('cart-sku');
+        const searchInput = document.getElementById('cart-search');
+
+        function populateSkuOptions(filterText = '') {
+          const q = filterText.trim().toLowerCase();
+          const matches = state.items.filter(i =>
+            !q || i.sku.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)
+          );
+          skuSelect.innerHTML = matches.length
+            ? matches.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.name)} (Commi: ${getLocStock(i, 'MYY COMMISSARY (V. LUNA)')})</option>`).join('')
+            : `<option value="">No matching items</option>`;
+        }
+        populateSkuOptions();
+        searchInput.oninput = () => populateSkuOptions(searchInput.value);
+
+        function renderCart() {
+          const listEl = document.getElementById('cart-list');
+          const totalEl = document.getElementById('cart-total');
+          if (!cart.length) {
+            listEl.innerHTML = `<div style="color:#a1a1aa;text-align:center;padding:12px">Cart is empty. Pick an item above and click <strong>+ Add</strong>.</div>`;
+            totalEl.textContent = '₱0.00';
+            return;
+          }
+          listEl.innerHTML = cart.map((c, idx) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f4f4f5">
+              <div style="flex:1"><strong>${esc(c.name)}</strong> <span style="color:#71717a">(${money(c.unitCost)})</span></div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <input type="number" min="0.1" step="any" data-edit-qty="${idx}" value="${c.qty}" style="width:62px;padding:3px 6px;border:1px solid #d4d4d8;border-radius:6px;text-align:right;font-weight:700" />
+                <strong style="min-width:68px;text-align:right">${money(c.qty * c.unitCost)}</strong>
+                <button type="button" data-rm-cart="${idx}" style="border:none;background:none;color:#e11d48;cursor:pointer;font-weight:700">✕</button>
+              </div>
+            </div>
+          `).join('');
+          const sum = cart.reduce((s, c) => s + c.qty * c.unitCost, 0);
+          totalEl.textContent = money(sum);
+
+          listEl.querySelectorAll('[data-edit-qty]').forEach(inp => {
+            inp.onchange = () => {
+              const idx = Number(inp.dataset.editQty);
+              const val = Number(inp.value) || 0;
+              if (val <= 0) { cart.splice(idx, 1); }
+              else { cart[idx].qty = Number(val.toFixed(2)); }
+              renderCart();
+            };
+          });
+          listEl.querySelectorAll('[data-rm-cart]').forEach(btn => {
+            btn.onclick = () => { cart.splice(Number(btn.dataset.rmCart), 1); renderCart(); };
+          });
+        }
+        renderCart();
+
+        document.getElementById('cart-add-btn').onclick = () => {
+          const sku = skuSelect.value;
+          const qty = Number(document.getElementById('cart-qty').value) || 0;
+          if (!sku || qty <= 0) return;
+          const it = state.items.find(x => x.sku === sku);
+          if (!it) return;
+          const existing = cart.find(c => c.sku === sku);
+          if (existing) { existing.qty = Number((existing.qty + qty).toFixed(2)); }
+          else { cart.push({ sku: it.sku, name: it.name, unitCost: it.unitCost, qty }); }
+          document.getElementById('cart-qty').value = '1';
+          searchInput.value = '';
+          populateSkuOptions();
+          renderCart();
+        };
+
+        document.getElementById('cart-submit-btn').onclick = () => {
+          if (!cart.length) { toast('Add at least one item to the cart first!'); return; }
+          const total = Number(cart.reduce((s, c) => s + c.qty * c.unitCost, 0).toFixed(2));
+          if (existingOrder) {
+            existingOrder.branch = document.getElementById('cart-branch').value;
+            existingOrder.items = cart;
+            existingOrder.total = total;
+            saveState(); closeModal(); renderAll(); toast(`Updated ${existingOrder.id}`);
+          } else {
+            const id = 'DR' + String(state.nextPo++).padStart(3, '0');
+            state.orders.unshift({
+              id,
+              branch: document.getElementById('cart-branch').value,
+              status: 'Confirmed',
+              date: new Date().toISOString().slice(0, 10),
+              items: cart,
+              total
+            });
+            saveState(); closeModal(); ui.tab = 'orders'; renderAll(); toast(`Created ${id} (${cart.length} items)`);
+          }
+        };
+      }
+
       document.addEventListener('click', e => {
         const tabBtn = e.target.closest('[data-tab]');
         if (tabBtn) { ui.tab = tabBtn.dataset.tab; renderAll(); return; }
@@ -624,11 +794,13 @@ text.textContent = label;
         if (adjBtn) {
           const it = state.items.find(x => x.id === adjBtn.dataset.adjust);
           if (!it) return;
+          const curStock = getLocStock(it, ui.location);
           openModal(`Adjust Stock · ${it.sku}`, `
             <form id="form-adjust">
-              <div style="font-weight:700;margin-bottom:12px">${esc(it.name)} (On Hand: ${it.stock})</div>
+              <div style="font-size:11px;color:#dc2626;font-weight:700;margin-bottom:4px">📍 ${esc(ui.location)}</div>
+              <div style="font-weight:700;margin-bottom:12px">${esc(it.name)} (Current On Hand: ${curStock})</div>
               <div class="field"><label>Adjustment (+ to add, - to deduct)</label><input name="delta" type="number" step="any" required placeholder="e.g. 10 or -2" /></div>
-              <div class="field"><label>Note</label><input name="note" type="text" placeholder="Delivery received, kitchen usage..." /></div>
+              <div class="field"><label>Note / Staff Name</label><input name="note" type="text" placeholder="Kitchen usage, spoilage, physical count..." /></div>
               <button type="submit" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px">Save Adjustment</button>
             </form>
           `);
@@ -636,9 +808,16 @@ text.textContent = label;
             ev.preventDefault();
             const delta = Number(ev.target.delta.value) || 0;
             if (!delta) return;
-            it.stock = Number((it.stock + delta).toFixed(2));
-            state.movements.unshift({ sku: it.sku, name: it.name, delta, note: ev.target.note.value || 'Manual adjustment', ts: Date.now() });
-            saveState(); closeModal(); renderAll(); toast(`Updated ${it.name} to ${it.stock}`);
+            const nextVal = Number((curStock + delta).toFixed(2));
+            setLocStock(it, ui.location, nextVal);
+            state.movements.unshift({
+              sku: it.sku,
+              name: it.name,
+              delta,
+              note: `[${ui.location}] ${ev.target.note.value || 'Manual stock update'}`,
+              ts: Date.now()
+            });
+            saveState(); closeModal(); renderAll(); toast(`${ui.location}: ${it.name} now ${nextVal}`);
           };
           return;
         }
@@ -647,6 +826,7 @@ text.textContent = label;
         if (editBtn) {
           const it = state.items.find(x => x.id === editBtn.dataset.edit);
           if (!it) return;
+          const curStock = getLocStock(it, ui.location);
           openModal(`Edit SKU · ${it.sku}`, `
             <form id="form-edit">
               <div class="field"><label>Product Name</label><input name="name" value="${esc(it.name)}" required /></div>
@@ -655,7 +835,7 @@ text.textContent = label;
                 <div class="field"><label>Unit Cost (₱)</label><input name="unitCost" type="number" step="0.01" value="${it.unitCost}" /></div>
               </div>
               <div class="grid-3">
-                <div class="field"><label>On Hand</label><input name="stock" type="number" step="any" value="${it.stock}" /></div>
+                <div class="field"><label>On Hand (${esc(ui.location.split(' ')[0])})</label><input name="stock" type="number" step="any" value="${curStock}" /></div>
                 <div class="field"><label>Target</label><input name="target" type="number" step="any" value="${it.target}" /></div>
                 <div class="field"><label>Reorder Pt</label><input name="reorderPt" type="number" step="any" value="${it.reorderPt}" /></div>
               </div>
@@ -667,7 +847,7 @@ text.textContent = label;
             it.name = ev.target.name.value.trim().toUpperCase();
             it.category = ev.target.category.value.trim().toUpperCase();
             it.unitCost = Number(ev.target.unitCost.value) || 0;
-            it.stock = Number(ev.target.stock.value) || 0;
+            setLocStock(it, ui.location, Number(ev.target.stock.value) || 0);
             it.target = Number(ev.target.target.value) || 0;
             it.reorderPt = Number(ev.target.reorderPt.value) || 0;
             saveState(); closeModal(); renderAll(); toast(`Saved ${it.sku}`);
@@ -682,8 +862,14 @@ text.textContent = label;
           return;
         }
 
-        const shipBtn = e.target.closest('[data-ship-order]');
-                const rcptBtn = e.target.closest('[data-receipt-order]');
+        const editOrdBtn = e.target.closest('[data-edit-order]');
+        if (editOrdBtn) {
+          const ord = state.orders.find(o => o.id === editOrdBtn.dataset.editOrder);
+          if (ord && ord.status === 'Confirmed') openOrderCartModal(ord);
+          return;
+        }
+
+        const rcptBtn = e.target.closest('[data-receipt-order]');
         if (rcptBtn) {
           const ord = state.orders.find(o => o.id === rcptBtn.dataset.receiptOrder);
           if (!ord) return;
@@ -728,7 +914,7 @@ text.textContent = label;
                 <span>${money(ord.total)}</span>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;padding-top:12px;font-size:11px;color:#52525b">
-                <div>Prepared By:<div style="border-bottom:1px solid #71717a;height:22px;margin-bottom:4px"></div>Signature over Printed Name</div>
+                <div>Prepared By (Commissary):<div style="border-bottom:1px solid #71717a;height:22px;margin-bottom:4px"></div>Signature over Printed Name</div>
                 <div>Received By (Branch):<div style="border-bottom:1px solid #71717a;height:22px;margin-bottom:4px"></div>Signature &amp; Date Received</div>
               </div>
             </div>
@@ -737,18 +923,40 @@ text.textContent = label;
           return;
         }
 
+        const shipBtn = e.target.closest('[data-ship-order]');
         if (shipBtn) {
           const ord = state.orders.find(o => o.id === shipBtn.dataset.shipOrder);
           if (!ord) return;
+          const commiLoc = 'MYY COMMISSARY (V. LUNA)';
           ord.status = 'Shipped';
           ord.items.forEach(line => {
             const it = state.items.find(x => x.sku === line.sku);
-            if (it) {
-              it.stock = Number((it.stock + Number(line.qty)).toFixed(2));
-              state.movements.unshift({ sku: it.sku, name: it.name, delta: Number(line.qty), note: `Received ${ord.id}`, ts: Date.now() });
+            const qty = Number(line.qty) || 0;
+            if (it && qty > 0) {
+              const commiCur = getLocStock(it, commiLoc);
+              setLocStock(it, commiLoc, commiCur - qty);
+              state.movements.unshift({
+                sku: it.sku,
+                name: it.name,
+                delta: -qty,
+                note: `[${commiLoc}] Dispatched ${ord.id} to ${ord.branch}`,
+                ts: Date.now()
+              });
+
+              if (ord.branch !== commiLoc) {
+                const branchCur = getLocStock(it, ord.branch);
+                setLocStock(it, ord.branch, branchCur + qty);
+                state.movements.unshift({
+                  sku: it.sku,
+                  name: it.name,
+                  delta: qty,
+                  note: `[${ord.branch}] Received ${ord.id} from Commissary`,
+                  ts: Date.now()
+                });
+              }
             }
           });
-          saveState(); renderAll(); toast(`${ord.id} marked Shipped & stock added!`);
+          saveState(); renderAll(); toast(`${ord.id} transferred: deducted from Commissary & added to ${ord.branch}!`);
         }
       });
 
@@ -782,6 +990,7 @@ text.textContent = label;
             supplier: 'COMMI VLUNA',
             unitCost: Number(ev.target.unitCost.value) || 0,
             stock: 0,
+            stocks: { 'MYY COMMISSARY (V. LUNA)': 0, 'MYY SGT. ESGUERRA': 0, 'LOLA OTE SGT. ESGUERRA': 0 },
             target: Number(ev.target.target.value) || 5,
             reorderPt: Number(ev.target.reorderPt.value) || 5
           });
@@ -789,115 +998,15 @@ text.textContent = label;
         };
       });
 
-            document.getElementById('btn-new-order').addEventListener('click', () => {
-        let cart = [];
-        openModal('Create Commissary Order (Cart)', `
-          <div>
-            <div class="field"><label>Branch</label>
-              <select id="cart-branch">
-                <option>MYY SGT. ESGUERRA</option>
-                <option>MYY COMMISSARY (V. LUNA)</option>
-                <option>LOLA OTE SGT. ESGUERRA</option>
-              </select>
-            </div>
-            <div class="field" style="margin-bottom:8px">
-              <label>Search SKU or Item Name</label>
-              <input id="cart-search" type="text" placeholder="Type e.g. BEEF, SIOMAI, MYY004..." />
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 78px auto;gap:8px;align-items:end;margin-bottom:12px">
-              <div class="field" style="margin:0"><label>Select Item</label>
-                <select id="cart-sku"></select>
-              </div>
-              <div class="field" style="margin:0"><label>Qty</label><input id="cart-qty" type="number" min="0.5" step="any" value="1" /></div>
-              <button type="button" id="cart-add-btn" class="btn btn-red" style="height:38px">+ Add</button>
-            </div>
-            <div id="cart-list" style="border:1px solid #e4e4e7;border-radius:10px;padding:10px;min-height:60px;max-height:200px;overflow-y:auto;margin-bottom:12px;font-size:12px">
-              <div style="color:#a1a1aa;text-align:center;padding:12px">Cart is empty. Pick an item above and click <strong>+ Add</strong>.</div>
-            </div>
-            <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:14px;margin-bottom:12px">
-              <span>Order Total:</span>
-              <span id="cart-total">₱0.00</span>
-            </div>
-            <button type="button" id="cart-submit-btn" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px">Submit Order &amp; Generate DR</button>
-          </div>
-        `);
-
-        const skuSelect = document.getElementById('cart-sku');
-        const searchInput = document.getElementById('cart-search');
-
-        function populateSkuOptions(filterText = '') {
-          const q = filterText.trim().toLowerCase();
-          const matches = state.items.filter(i =>
-            !q || i.sku.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)
-          );
-          skuSelect.innerHTML = matches.length
-            ? matches.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.name)} (${money(i.unitCost)})</option>`).join('')
-            : `<option value="">No matching items</option>`;
-        }
-        populateSkuOptions();
-        searchInput.oninput = () => populateSkuOptions(searchInput.value);
-
-        function renderCart() {
-          const listEl = document.getElementById('cart-list');
-          const totalEl = document.getElementById('cart-total');
-          if (!cart.length) {
-            listEl.innerHTML = `<div style="color:#a1a1aa;text-align:center;padding:12px">Cart is empty. Pick an item above and click <strong>+ Add</strong>.</div>`;
-            totalEl.textContent = '₱0.00';
-            return;
-          }
-          listEl.innerHTML = cart.map((c, idx) => `
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f4f4f5">
-              <div><strong>${c.qty}×</strong> ${esc(c.name)} <span style="color:#71717a">(${money(c.unitCost)})</span></div>
-              <div style="display:flex;align-items:center;gap:8px">
-                <strong>${money(c.qty * c.unitCost)}</strong>
-                <button type="button" data-rm-cart="${idx}" style="border:none;background:none;color:#e11d48;cursor:pointer;font-weight:700">✕</button>
-              </div>
-            </div>
-          `).join('');
-          const sum = cart.reduce((s, c) => s + c.qty * c.unitCost, 0);
-          totalEl.textContent = money(sum);
-          listEl.querySelectorAll('[data-rm-cart]').forEach(btn => {
-            btn.onclick = () => { cart.splice(Number(btn.dataset.rmCart), 1); renderCart(); };
-          });
-        }
-
-        document.getElementById('cart-add-btn').onclick = () => {
-          const sku = skuSelect.value;
-          const qty = Number(document.getElementById('cart-qty').value) || 0;
-          if (!sku || qty <= 0) return;
-          const it = state.items.find(x => x.sku === sku);
-          if (!it) return;
-          const existing = cart.find(c => c.sku === sku);
-          if (existing) { existing.qty = Number((existing.qty + qty).toFixed(2)); }
-          else { cart.push({ sku: it.sku, name: it.name, unitCost: it.unitCost, qty }); }
-          document.getElementById('cart-qty').value = '1';
-          searchInput.value = '';
-          populateSkuOptions();
-          renderCart();
-        };
-
-        document.getElementById('cart-submit-btn').onclick = () => {
-          if (!cart.length) { toast('Add at least one item to the cart first!'); return; }
-          const id = 'DR' + String(state.nextPo++).padStart(3, '0');
-          const total = cart.reduce((s, c) => s + c.qty * c.unitCost, 0);
-          state.orders.unshift({
-            id,
-            branch: document.getElementById('cart-branch').value,
-            status: 'Confirmed',
-            date: new Date().toISOString().slice(0, 10),
-            items: cart,
-            total: Number(total.toFixed(2))
-          });
-          saveState(); closeModal(); ui.tab = 'orders'; renderAll(); toast(`Created ${id} (${cart.length} items)`);
-        };
+      document.getElementById('btn-new-order').addEventListener('click', () => {
+        openOrderCartModal(null);
       });
-
 
       document.getElementById('btn-auto-reorder').addEventListener('click', () => {
         const reservedMap = getReservedMap();
         const lines = [];
         state.items.forEach(it => {
-          const avail = it.stock - (reservedMap[it.sku] || 0);
+          const avail = getLocStock(it, ui.location) - (reservedMap[it.sku] || 0);
           if (avail <= it.reorderPt) {
             const qty = Math.max(1, it.target - avail);
             lines.push({ sku: it.sku, name: it.name, unitCost: it.unitCost, qty });
@@ -908,7 +1017,7 @@ text.textContent = label;
         const total = lines.reduce((s, l) => s + l.qty * l.unitCost, 0);
         state.orders.unshift({
           id,
-          branch: 'MYY SGT. ESGUERRA',
+          branch: ui.location === 'MYY COMMISSARY (V. LUNA)' ? 'MYY SGT. ESGUERRA' : ui.location,
           status: 'Confirmed',
           date: new Date().toISOString().slice(0, 10),
           items: lines,
@@ -917,7 +1026,7 @@ text.textContent = label;
         saveState(); renderAll(); toast(`Auto-created ${id} with ${lines.length} reorder SKUs`);
       });
 
-          renderAll();
+      renderAll();
       pullFromSupabase();
       setInterval(() => {
         if (!document.querySelector('.modal-overlay:not(.hidden)')) {
@@ -925,6 +1034,7 @@ text.textContent = label;
         }
       }, 10000);
     })();
+
   </script>
 </body>
 </html>
