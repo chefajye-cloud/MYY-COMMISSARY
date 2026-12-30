@@ -406,12 +406,23 @@ text.textContent = label;
       const money = n => '₱' + (Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-           const LOCATIONS = [
+                 const LOCATIONS = [
         'MYY COMMISSARY (V. LUNA)',
         'MYY SGT. ESGUERRA',
         'LOLA OTE SGT. ESGUERRA'
       ];
+      const DEFAULT_STAFF = [
+        'Chef Auner',
+        'Commi Staff 1',
+        'Driver / Rider',
+        'Branch Staff (MYY)',
+        'Branch Staff (Lola Ote)'
+      ];
       if (!ui.location) ui.location = 'MYY COMMISSARY (V. LUNA)';
+      if (!ui.movLocation) ui.movLocation = 'ALL';
+      if (!ui.movSearch) ui.movSearch = '';
+      if (!state.staffList || !Array.isArray(state.staffList)) state.staffList = [...DEFAULT_STAFF];
+      let currentUser = localStorage.getItem('myy_active_user') || state.staffList[0] || 'Chef Auner';
 
       function getLocStock(it, loc = ui.location) {
         if (!it.stocks) {
@@ -447,21 +458,56 @@ text.textContent = label;
         setTimeout(() => el.remove(), 2500);
       }
 
-      function ensureLocationSelector() {
+      function ensureTopControls() {
         const catSel = document.getElementById('category-select');
-        if (!catSel || document.getElementById('location-select')) return;
-        const locSel = document.createElement('select');
-        locSel.id = 'location-select';
-        locSel.className = catSel.className;
-        locSel.style.cssText = 'font-weight:700;border-color:#dc2626;color:#18181b';
-        locSel.innerHTML = LOCATIONS.map(l => `<option value="${esc(l)}">📍 ${esc(l)}</option>`).join('');
-        locSel.value = ui.location;
-        locSel.onchange = e => { ui.location = e.target.value; renderAll(); };
-        catSel.parentNode.insertBefore(locSel, catSel);
+        if (!catSel) return;
+
+        if (!document.getElementById('location-select')) {
+          const locSel = document.createElement('select');
+          locSel.id = 'location-select';
+          locSel.className = catSel.className;
+          locSel.style.cssText = 'font-weight:700;border-color:#dc2626;color:#18181b';
+          locSel.innerHTML = LOCATIONS.map(l => `<option value="${esc(l)}">📍 ${esc(l)}</option>`).join('');
+          locSel.value = ui.location;
+          locSel.onchange = e => { ui.location = e.target.value; renderAll(); };
+          catSel.parentNode.insertBefore(locSel, catSel);
+        }
+
+        let userSel = document.getElementById('active-user-select');
+        if (!userSel) {
+          userSel = document.createElement('select');
+          userSel.id = 'active-user-select';
+          userSel.className = catSel.className;
+          userSel.style.cssText = 'font-weight:700;border-color:#2563eb;color:#1e3a8a';
+          catSel.parentNode.insertBefore(userSel, catSel);
+        }
+        const list = state.staffList && state.staffList.length ? state.staffList : DEFAULT_STAFF;
+        if (!list.includes(currentUser)) list.unshift(currentUser);
+        userSel.innerHTML = list.map(u => `<option value="${esc(u)}">👤 ${esc(u)}</option>`).join('') +
+          `<option value="__ADD_STAFF__">+ Add Staff Name...</option>`;
+        userSel.value = currentUser;
+        userSel.onchange = e => {
+          if (e.target.value === '__ADD_STAFF__') {
+            const name = prompt('Enter new staff or driver name:');
+            if (name && name.trim()) {
+              const clean = name.trim();
+              if (!state.staffList) state.staffList = [...DEFAULT_STAFF];
+              if (!state.staffList.includes(clean)) state.staffList.push(clean);
+              currentUser = clean;
+              localStorage.setItem('myy_active_user', currentUser);
+              saveState();
+            }
+            renderAll();
+          } else {
+            currentUser = e.target.value;
+            localStorage.setItem('myy_active_user', currentUser);
+            toast(`Active user: ${currentUser}`);
+          }
+        };
       }
 
       function renderKPIs() {
-        ensureLocationSelector();
+        ensureTopControls();
         const reservedMap = getReservedMap();
         let stockVal = 0, needReorder = 0, negAvail = 0;
         state.items.forEach(it => {
@@ -472,16 +518,16 @@ text.textContent = label;
           if (avail <= it.reorderPt) needReorder++;
           if (avail < 0) negAvail++;
         });
-        const confirmedLines = state.orders.filter(o => o.status === 'Confirmed').reduce((s, o) => s + o.items.length, 0);
+        const confirmedLines = state.orders.filter(o => o.status === 'Confirmed' || o.status === 'In Transit').reduce((s, o) => s + o.items.length, 0);
         const shippedVal = state.orders.filter(o => o.status === 'Shipped').reduce((s, o) => s + o.total, 0);
-        const outstandingVal = state.orders.filter(o => o.status === 'Confirmed' || o.status === 'Shipped').reduce((s, o) => s + o.total, 0);
+        const outstandingVal = state.orders.filter(o => o.status === 'Confirmed' || o.status === 'In Transit' || o.status === 'Shipped').reduce((s, o) => s + o.total, 0);
 
         const cards = [
           { label: `Stock value (${ui.location.split(' ')[0]})`, val: money(stockVal), red: false },
           { label: 'Products needing reorder', val: needReorder, red: needReorder > 0 },
-          { label: 'Confirmed order lines', val: confirmedLines, red: false },
-          { label: 'Shipped sales value', val: money(shippedVal), red: false },
-          { label: 'Outstanding confirmed + shipped', val: money(outstandingVal), red: false },
+          { label: 'Active order lines', val: confirmedLines, red: false },
+          { label: 'Received / shipped value', val: money(shippedVal), red: false },
+          { label: 'Total order volume', val: money(outstandingVal), red: false },
           { label: 'Negative available-stock SKUs', val: negAvail, red: negAvail > 0 }
         ];
 
@@ -498,7 +544,7 @@ text.textContent = label;
       }
 
       function renderInventory() {
-        ensureLocationSelector();
+        ensureTopControls();
         const reservedMap = getReservedMap();
         const cats = ['All Categories', ...new Set(state.items.map(i => i.category))];
         document.getElementById('category-select').innerHTML = cats.map(c =>
@@ -522,7 +568,7 @@ text.textContent = label;
           return matchQ && matchCat && matchSt;
         });
 
-        document.getElementById('showing-label').textContent = `Showing ${filtered.length} of ${state.items.length} SKUs · ${ui.location}`;
+        document.getElementById('showing-label').textContent = `Showing ${filtered.length} of ${state.items.length} SKUs · ${ui.location} (User: ${currentUser})`;
 
         document.getElementById('inventory-tbody').innerHTML = filtered.map(it => {
           const curStock = getLocStock(it, ui.location);
@@ -593,9 +639,9 @@ text.textContent = label;
                   <strong style="font-size:14px">${esc(o.id)}</strong>
                   <div style="font-size:11px;color:#71717a">${esc(o.branch)} · ${esc(o.date)}</div>
                 </div>
-                <span class="badge ${o.status === 'Shipped' ? 'badge-ok' : 'badge-reorder'}">${esc(o.status)}</span>
+                <span class="badge ${o.status === 'Shipped' ? 'badge-ok' : 'badge-reorder'}">${esc(o.status === 'Shipped' ? 'Received' : o.status)}</span>
               </div>
-              <div style="display:flex;flex-direction:column;gap:6px;font-size:12px">
+              <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;margin-bottom:8px">
                 ${o.items.map(l => `
                   <div style="display:flex;justify-content:space-between">
                     <span><strong>${l.qty}×</strong> ${esc(l.name)}</span>
@@ -603,13 +649,22 @@ text.textContent = label;
                   </div>
                 `).join('')}
               </div>
+              ${(o.createdBy || o.dispatchedBy || o.deliveredBy || o.receivedBy) ? `
+                <div style="background:#fafafa;border:1px solid #f4f4f5;border-radius:8px;padding:6px 8px;font-size:10.5px;color:#52525b;display:flex;flex-direction:column;gap:2px;margin-bottom:6px">
+                  ${o.createdBy ? `<div>📝 Ordered by: <strong>${esc(o.createdBy)}</strong></div>` : ''}
+                  ${o.dispatchedBy ? `<div>📦 Dispatched by: <strong>${esc(o.dispatchedBy)}</strong></div>` : ''}
+                  ${o.deliveredBy ? `<div>🚚 Delivered by: <strong>${esc(o.deliveredBy)}</strong></div>` : ''}
+                  ${o.receivedBy ? `<div>✅ Received by: <strong>${esc(o.receivedBy)}</strong></div>` : ''}
+                </div>
+              ` : ''}
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;border-top:1px solid #f4f4f5;padding-top:10px;flex-wrap:wrap">
               <strong class="tabular" style="font-size:14px">${money(o.total)}</strong>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <button data-receipt-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px">🖨 Receipt</button>
                 ${o.status === 'Confirmed' ? `<button data-edit-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px">✎ Edit</button>` : ''}
-                ${o.status === 'Confirmed' ? `<button data-ship-order="${esc(o.id)}" class="btn btn-green">Receive &amp; Transfer Stock</button>` : `<span style="font-size:11px;color:#a1a1aa">Received</span>`}
+                ${o.status === 'Confirmed' ? `<button data-dispatch-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px;border-color:#2563eb;color:#1d4ed8">🚚 Dispatch</button>` : ''}
+                ${(o.status === 'Confirmed' || o.status === 'In Transit') ? `<button data-ship-order="${esc(o.id)}" class="btn btn-green">✅ Receive at Branch</button>` : `<span style="font-size:11px;color:#16a34a;font-weight:700">Completed</span>`}
               </div>
             </div>
           </div>
@@ -618,19 +673,54 @@ text.textContent = label;
 
       function renderMovements() {
         const box = document.getElementById('movements-tbody');
-        if (!state.movements.length) {
-          box.innerHTML = `<div style="padding:36px;text-align:center;color:#a1a1aa;font-size:13px">No stock movements recorded yet. Click <strong>⇄</strong> on any SKU to adjust stock.</div>`;
-          return;
-        }
-        box.innerHTML = state.movements.map(m => `
-          <div style="padding:12px 20px;border-bottom:1px solid #f4f4f5;display:flex;justify-content:space-between;align-items:center">
-            <div>
-              <strong style="font-size:13px">${esc(m.sku)} · ${esc(m.name)}</strong>
-              <div style="font-size:11px;color:#71717a">${esc(m.note)} · ${new Date(m.ts).toLocaleString()}</div>
-            </div>
-            <span class="badge ${m.delta >= 0 ? 'badge-ok' : 'badge-oversold'} tabular">${m.delta >= 0 ? '+' + m.delta : m.delta}</span>
+        const filterHtml = `
+          <div style="padding:12px 16px;border-bottom:1px solid #e4e4e7;background:#fafafa;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="mov-loc-filter" style="padding:7px 10px;border:1px solid #d4d4d8;border-radius:8px;font-size:12px;font-weight:600;background:#fff">
+              <option value="ALL">All Locations</option>
+              ${LOCATIONS.map(l => `<option value="${esc(l)}" ${ui.movLocation === l ? 'selected' : ''}>📍 ${esc(l)}</option>`).join('')}
+            </select>
+            <input id="mov-search-input" type="text" value="${esc(ui.movSearch)}" placeholder="Filter by SKU, item, DR#, or staff name..." style="flex:1;min-width:180px;padding:7px 10px;border:1px solid #d4d4d8;border-radius:8px;font-size:12px" />
           </div>
-        `).join('');
+        `;
+
+        const q = ui.movSearch.trim().toLowerCase();
+        const list = state.movements.filter(m => {
+          const locMatch = ui.movLocation === 'ALL' || (m.location === ui.movLocation) || (m.note && m.note.includes(ui.movLocation));
+          const textMatch = !q ||
+            (m.sku && m.sku.toLowerCase().includes(q)) ||
+            (m.name && m.name.toLowerCase().includes(q)) ||
+            (m.note && m.note.toLowerCase().includes(q)) ||
+            (m.user && m.user.toLowerCase().includes(q));
+          return locMatch && textMatch;
+        });
+
+        const rowsHtml = !list.length
+          ? `<div style="padding:36px;text-align:center;color:#a1a1aa;font-size:13px">No matching stock movements found.</div>`
+          : list.map(m => `
+            <div style="padding:12px 20px;border-bottom:1px solid #f4f4f5;display:flex;justify-content:space-between;align-items:center;gap:10px">
+              <div>
+                <strong style="font-size:13px">${esc(m.sku)} · ${esc(m.name)}</strong>
+                <div style="font-size:11px;color:#52525b">${esc(m.note)}</div>
+                <div style="font-size:10.5px;color:#71717a">${new Date(m.ts).toLocaleString()}${m.user ? ` · 👤 <strong>${esc(m.user)}</strong>` : ''}</div>
+              </div>
+              <span class="badge ${m.delta >= 0 ? 'badge-ok' : 'badge-oversold'} tabular">${m.delta >= 0 ? '+' + m.delta : m.delta}</span>
+            </div>
+          `).join('');
+
+        box.innerHTML = filterHtml + rowsHtml;
+
+        document.getElementById('mov-loc-filter').onchange = e => {
+          ui.movLocation = e.target.value;
+          renderMovements();
+        };
+        document.getElementById('mov-search-input').oninput = e => {
+          ui.movSearch = e.target.value;
+          const pos = e.target.selectionStart;
+          renderMovements();
+          const inp = document.getElementById('mov-search-input');
+          inp.focus();
+          inp.setSelectionRange(pos, pos);
+        };
       }
 
       function renderAll() {
@@ -656,17 +746,27 @@ text.textContent = label;
       document.getElementById('modal-close').addEventListener('click', closeModal);
       overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
 
+      function staffOptionsHtml(selectedName = currentUser) {
+        const list = state.staffList && state.staffList.length ? state.staffList : DEFAULT_STAFF;
+        return list.map(u => `<option value="${esc(u)}" ${u === selectedName ? 'selected' : ''}>${esc(u)}</option>`).join('');
+      }
+
       function openOrderCartModal(existingOrder = null) {
         let cart = existingOrder ? existingOrder.items.map(x => ({ ...x })) : [];
         const modalTitle = existingOrder ? `Edit Order · ${existingOrder.id}` : 'Create Commissary Order (Cart)';
         openModal(modalTitle, `
           <div>
-            <div class="field"><label>Deliver To Branch</label>
-              <select id="cart-branch">
-                <option value="MYY SGT. ESGUERRA">MYY SGT. ESGUERRA</option>
-                <option value="LOLA OTE SGT. ESGUERRA">LOLA OTE SGT. ESGUERRA</option>
-                <option value="MYY COMMISSARY (V. LUNA)">MYY COMMISSARY (V. LUNA)</option>
-              </select>
+            <div class="grid-2">
+              <div class="field"><label>Deliver To Branch</label>
+                <select id="cart-branch">
+                  <option value="MYY SGT. ESGUERRA">MYY SGT. ESGUERRA</option>
+                  <option value="LOLA OTE SGT. ESGUERRA">LOLA OTE SGT. ESGUERRA</option>
+                  <option value="MYY COMMISSARY (V. LUNA)">MYY COMMISSARY (V. LUNA)</option>
+                </select>
+              </div>
+              <div class="field"><label>Ordered By (Staff)</label>
+                <select id="cart-user">${staffOptionsHtml(existingOrder?.createdBy || currentUser)}</select>
+              </div>
             </div>
             <div class="field" style="margin-bottom:8px">
               <label>Search SKU or Item Name</label>
@@ -763,10 +863,12 @@ text.textContent = label;
         document.getElementById('cart-submit-btn').onclick = () => {
           if (!cart.length) { toast('Add at least one item to the cart first!'); return; }
           const total = Number(cart.reduce((s, c) => s + c.qty * c.unitCost, 0).toFixed(2));
+          const orderedBy = document.getElementById('cart-user').value;
           if (existingOrder) {
             existingOrder.branch = document.getElementById('cart-branch').value;
             existingOrder.items = cart;
             existingOrder.total = total;
+            existingOrder.editedBy = orderedBy;
             saveState(); closeModal(); renderAll(); toast(`Updated ${existingOrder.id}`);
           } else {
             const id = 'DR' + String(state.nextPo++).padStart(3, '0');
@@ -775,6 +877,7 @@ text.textContent = label;
               branch: document.getElementById('cart-branch').value,
               status: 'Confirmed',
               date: new Date().toISOString().slice(0, 10),
+              createdBy: orderedBy,
               items: cart,
               total
             });
@@ -799,8 +902,9 @@ text.textContent = label;
             <form id="form-adjust">
               <div style="font-size:11px;color:#dc2626;font-weight:700;margin-bottom:4px">📍 ${esc(ui.location)}</div>
               <div style="font-weight:700;margin-bottom:12px">${esc(it.name)} (Current On Hand: ${curStock})</div>
+              <div class="field"><label>Updated By (Staff)</label><select name="user">${staffOptionsHtml(currentUser)}</select></div>
               <div class="field"><label>Adjustment (+ to add, - to deduct)</label><input name="delta" type="number" step="any" required placeholder="e.g. 10 or -2" /></div>
-              <div class="field"><label>Note / Staff Name</label><input name="note" type="text" placeholder="Kitchen usage, spoilage, physical count..." /></div>
+              <div class="field"><label>Note / Reason</label><input name="note" type="text" placeholder="Kitchen usage, spoilage, physical count..." /></div>
               <button type="submit" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px">Save Adjustment</button>
             </form>
           `);
@@ -808,16 +912,19 @@ text.textContent = label;
             ev.preventDefault();
             const delta = Number(ev.target.delta.value) || 0;
             if (!delta) return;
+            const staff = ev.target.user.value;
             const nextVal = Number((curStock + delta).toFixed(2));
             setLocStock(it, ui.location, nextVal);
             state.movements.unshift({
               sku: it.sku,
               name: it.name,
+              location: ui.location,
+              user: staff,
               delta,
               note: `[${ui.location}] ${ev.target.note.value || 'Manual stock update'}`,
               ts: Date.now()
             });
-            saveState(); closeModal(); renderAll(); toast(`${ui.location}: ${it.name} now ${nextVal}`);
+            saveState(); closeModal(); renderAll(); toast(`${ui.location}: ${it.name} now ${nextVal} (${staff})`);
           };
           return;
         }
@@ -869,6 +976,48 @@ text.textContent = label;
           return;
         }
 
+        const dispBtn = e.target.closest('[data-dispatch-order]');
+        if (dispBtn) {
+          const ord = state.orders.find(o => o.id === dispBtn.dataset.dispatchOrder);
+          if (!ord) return;
+          openModal(`Dispatch Order · ${ord.id}`, `
+            <form id="form-dispatch">
+              <div style="font-size:12px;margin-bottom:12px">Confirm dispatch of <strong>${ord.items.length} item(s)</strong> to <strong>${esc(ord.branch)}</strong>. This deducts stock from Commissary.</div>
+              <div class="field"><label>Dispatched By (Commissary Staff)</label><select name="dispatchedBy">${staffOptionsHtml(currentUser)}</select></div>
+              <div class="field"><label>Delivered By (Driver / Rider)</label><select name="deliveredBy">${staffOptionsHtml('Driver / Rider')}</select></div>
+              <button type="submit" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px">Confirm Dispatch &amp; Deduct Commissary Stock</button>
+            </form>
+          `);
+          document.getElementById('form-dispatch').onsubmit = ev => {
+            ev.preventDefault();
+            const commiLoc = 'MYY COMMISSARY (V. LUNA)';
+            const dispStaff = ev.target.dispatchedBy.value;
+            const delivStaff = ev.target.deliveredBy.value;
+            ord.status = 'In Transit';
+            ord.dispatchedBy = dispStaff;
+            ord.deliveredBy = delivStaff;
+            ord.dispatchedAt = Date.now();
+            ord.items.forEach(line => {
+              const it = state.items.find(x => x.sku === line.sku);
+              const qty = Number(line.qty) || 0;
+              if (it && qty > 0) {
+                setLocStock(it, commiLoc, getLocStock(it, commiLoc) - qty);
+                state.movements.unshift({
+                  sku: it.sku,
+                  name: it.name,
+                  location: commiLoc,
+                  user: dispStaff,
+                  delta: -qty,
+                  note: `[${commiLoc}] Dispatched ${ord.id} to ${ord.branch} (Driver: ${delivStaff})`,
+                  ts: Date.now()
+                });
+              }
+            });
+            saveState(); closeModal(); renderAll(); toast(`${ord.id} dispatched by ${dispStaff}`);
+          };
+          return;
+        }
+
         const rcptBtn = e.target.closest('[data-receipt-order]');
         if (rcptBtn) {
           const ord = state.orders.find(o => o.id === rcptBtn.dataset.receiptOrder);
@@ -887,7 +1036,7 @@ text.textContent = label;
               </div>
               <div style="margin-bottom:12px;display:flex;justify-content:space-between">
                 <div><span style="color:#71717a">Deliver To:</span> <strong>${esc(ord.branch)}</strong></div>
-                <div><span style="color:#71717a">Status:</span> <strong>${esc(ord.status)}</strong></div>
+                <div><span style="color:#71717a">Status:</span> <strong>${esc(ord.status === 'Shipped' ? 'Received' : ord.status)}</strong></div>
               </div>
               <table style="width:100%;border-collapse:collapse;margin-bottom:12px;font-size:12px">
                 <thead>
@@ -909,13 +1058,14 @@ text.textContent = label;
                   `).join('')}
                 </tbody>
               </table>
-              <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;border-top:2px solid #18181b;padding-top:8px;margin-bottom:18px">
+              <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;border-top:2px solid #18181b;padding-top:8px;margin-bottom:16px">
                 <span>TOTAL AMOUNT</span>
                 <span>${money(ord.total)}</span>
               </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;padding-top:12px;font-size:11px;color:#52525b">
-                <div>Prepared By (Commissary):<div style="border-bottom:1px solid #71717a;height:22px;margin-bottom:4px"></div>Signature over Printed Name</div>
-                <div>Received By (Branch):<div style="border-bottom:1px solid #71717a;height:22px;margin-bottom:4px"></div>Signature &amp; Date Received</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;padding-top:10px;font-size:10.5px;color:#52525b">
+                <div>Dispatched By:<div style="border-bottom:1px solid #71717a;height:20px;margin-bottom:3px;font-weight:700;color:#18181b;padding-top:4px">${esc(ord.dispatchedBy || '')}</div>Commissary Staff</div>
+                <div>Delivered By:<div style="border-bottom:1px solid #71717a;height:20px;margin-bottom:3px;font-weight:700;color:#18181b;padding-top:4px">${esc(ord.deliveredBy || '')}</div>Driver / Rider</div>
+                <div>Received By:<div style="border-bottom:1px solid #71717a;height:20px;margin-bottom:3px;font-weight:700;color:#18181b;padding-top:4px">${esc(ord.receivedBy || '')}</div>Branch Receiver</div>
               </div>
             </div>
             <button type="button" onclick="window.print()" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px;margin-top:12px">🖨 Print / Save as PDF</button>
@@ -927,36 +1077,61 @@ text.textContent = label;
         if (shipBtn) {
           const ord = state.orders.find(o => o.id === shipBtn.dataset.shipOrder);
           if (!ord) return;
-          const commiLoc = 'MYY COMMISSARY (V. LUNA)';
-          ord.status = 'Shipped';
-          ord.items.forEach(line => {
-            const it = state.items.find(x => x.sku === line.sku);
-            const qty = Number(line.qty) || 0;
-            if (it && qty > 0) {
-              const commiCur = getLocStock(it, commiLoc);
-              setLocStock(it, commiLoc, commiCur - qty);
-              state.movements.unshift({
-                sku: it.sku,
-                name: it.name,
-                delta: -qty,
-                note: `[${commiLoc}] Dispatched ${ord.id} to ${ord.branch}`,
-                ts: Date.now()
-              });
+          const alreadyDispatched = ord.status === 'In Transit';
+          openModal(`Receive Order · ${ord.id}`, `
+            <form id="form-receive">
+              <div style="font-size:12px;margin-bottom:12px">Confirm receipt at <strong>${esc(ord.branch)}</strong>. Stock will be added to <strong>${esc(ord.branch)}</strong>${alreadyDispatched ? '' : ' and deducted from Commissary'}.</div>
+              ${alreadyDispatched ? '' : `<div class="field"><label>Dispatched By (Commissary Staff)</label><select name="dispatchedBy">${staffOptionsHtml(ord.dispatchedBy || currentUser)}</select></div>`}
+              <div class="field"><label>Delivered By (Driver / Rider)</label><select name="deliveredBy">${staffOptionsHtml(ord.deliveredBy || 'Driver / Rider')}</select></div>
+              <div class="field"><label>Received By (Branch Staff)</label><select name="receivedBy">${staffOptionsHtml(currentUser)}</select></div>
+              <button type="submit" class="btn btn-green" style="width:100%;justify-content:center;border-radius:10px">✅ Confirm Receipt &amp; Update Stock</button>
+            </form>
+          `);
+          document.getElementById('form-receive').onsubmit = ev => {
+            ev.preventDefault();
+            const commiLoc = 'MYY COMMISSARY (V. LUNA)';
+            const dispStaff = alreadyDispatched ? ord.dispatchedBy : ev.target.dispatchedBy.value;
+            const delivStaff = ev.target.deliveredBy.value;
+            const recvStaff = ev.target.receivedBy.value;
 
-              if (ord.branch !== commiLoc) {
-                const branchCur = getLocStock(it, ord.branch);
-                setLocStock(it, ord.branch, branchCur + qty);
-                state.movements.unshift({
-                  sku: it.sku,
-                  name: it.name,
-                  delta: qty,
-                  note: `[${ord.branch}] Received ${ord.id} from Commissary`,
-                  ts: Date.now()
-                });
+            ord.status = 'Shipped';
+            ord.dispatchedBy = dispStaff;
+            ord.deliveredBy = delivStaff;
+            ord.receivedBy = recvStaff;
+            ord.receivedAt = Date.now();
+
+            ord.items.forEach(line => {
+              const it = state.items.find(x => x.sku === line.sku);
+              const qty = Number(line.qty) || 0;
+              if (it && qty > 0) {
+                if (!alreadyDispatched) {
+                  setLocStock(it, commiLoc, getLocStock(it, commiLoc) - qty);
+                  state.movements.unshift({
+                    sku: it.sku,
+                    name: it.name,
+                    location: commiLoc,
+                    user: dispStaff,
+                    delta: -qty,
+                    note: `[${commiLoc}] Dispatched ${ord.id} to ${ord.branch} (Driver: ${delivStaff})`,
+                    ts: Date.now()
+                  });
+                }
+                if (ord.branch !== commiLoc) {
+                  setLocStock(it, ord.branch, getLocStock(it, ord.branch) + qty);
+                  state.movements.unshift({
+                    sku: it.sku,
+                    name: it.name,
+                    location: ord.branch,
+                    user: recvStaff,
+                    delta: qty,
+                    note: `[${ord.branch}] Received ${ord.id} (Delivered by: ${delivStaff})`,
+                    ts: Date.now()
+                  });
+                }
               }
-            }
-          });
-          saveState(); renderAll(); toast(`${ord.id} transferred: deducted from Commissary & added to ${ord.branch}!`);
+            });
+            saveState(); closeModal(); renderAll(); toast(`${ord.id} received by ${recvStaff}!`);
+          };
         }
       });
 
@@ -1020,6 +1195,7 @@ text.textContent = label;
           branch: ui.location === 'MYY COMMISSARY (V. LUNA)' ? 'MYY SGT. ESGUERRA' : ui.location,
           status: 'Confirmed',
           date: new Date().toISOString().slice(0, 10),
+          createdBy: currentUser,
           items: lines,
           total: Number(total.toFixed(2))
         });
@@ -1034,6 +1210,7 @@ text.textContent = label;
         }
       }, 10000);
     })();
+
 
   </script>
 </body>
