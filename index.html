@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MYY Commissary · Inventory & Order Control</title>
-      @media print {
+      <style>
+    /* ... your existing CSS rules ... */
+
+    @media print {
       body * { visibility: hidden !important; }
       #printable-dr, #printable-dr * { visibility: visible !important; }
       #printable-dr {
@@ -18,6 +21,8 @@
         background: #ffffff !important;
       }
     }
+  </style>
+ 
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     body {
