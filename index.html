@@ -351,10 +351,36 @@
         }, 350);
       }
 
-      async function pullFromSupabase() {
-        setSyncUI('syncing', 'Connecting…');
+            async function pullFromSupabase() {
+        setSyncUI('syncing', 'Syncing…');
         try {
-          const res = await fetch(SUPABASE_URL + '/rest/v1/app_state?id=eq.main&select=data', { headers: SB_HEADERS });
+          const res = await fetch(SUPABASE_URL + '/rest/v1/app_state?id=eq.main&select=data&t=' + Date.now(), {
+            headers: SB_HEADERS,
+            cache: 'no-store'
+          });
+          if (!res.ok) throw new Error();
+          const rows = await res.json();
+          const remote = rows && rows[0] && rows[0].data;
+          if (remote && Array.isArray(remote.items) && remote.items.length > 0) {
+            state = remote;
+            try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) {}
+            renderAll();
+            setSyncUI('synced', 'Live Synced');
+          } else {
+            await fetch(SUPABASE_URL + '/rest/v1/app_state', {
+              method: 'POST',
+              headers: SB_HEADERS,
+              body: JSON.stringify({ id: 'main', data: state, updated_at: new Date().toISOString() })
+            });
+            setSyncUI('synced', 'Live Synced');
+          }
+        } catch (e) {
+          setSyncUI('error', 'Offline (Local Mode)');
+        }
+      }
+      document.getElementById('sync-badge').style.cursor = 'pointer';
+      document.getElementById('sync-badge').onclick = () => { pullFromSupabase(); toast('Refreshed from cloud'); };
+id=eq.main&select=data', { headers: SB_HEADERS });
           if (!res.ok) throw new Error();
           const rows = await res.json();
           const remote = rows && rows[0] && rows[0].data;
