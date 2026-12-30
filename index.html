@@ -396,9 +396,9 @@ text.textContent = label;
             setSyncUI('synced', 'Live Synced');
           }
         } catch (e) {
-          setSyncUI('error', 'Offline (Local Mode)');
+          console.error('Pull error:', e);
+          setSyncUI('error', 'Sync Err: ' + (e.message || 'Check Console'));
         }
-      }
 
       document.getElementById('sync-badge').style.cursor = 'pointer';
       document.getElementById('sync-badge').onclick = () => { pullFromSupabase(); toast('Refreshed from cloud'); };
