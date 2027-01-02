@@ -568,6 +568,124 @@ text.textContent = label;
         renderBranchList();
       }
 
+            let pickerViewMode = localStorage.getItem('myy_picker_view') || 'grid';
+
+      function buildItemPickerHTML(prefix, showTypeSelector = false) {
+        const cats = ['ALL', ...new Set(state.items.map(i => i.category))];
+        return `
+          <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:12px;padding:10px;margin-bottom:12px">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+              <input id="${prefix}-search" type="text" placeholder="🔍 Search SKU or full product name..." style="flex:1;min-width:160px;padding:8px 10px;border:1px solid #d4d4d8;border-radius:8px;font-size:13px;background:#fff" />
+              <select id="${prefix}-cat" style="padding:8px 10px;border:1px solid #d4d4d8;border-radius:8px;font-size:12px;font-weight:700;background:#fff">
+                ${cats.map(c => `<option value="${esc(c)}">${c === 'ALL' ? 'All Categories' : esc(c)}</option>`).join('')}
+              </select>
+              ${showTypeSelector ? `
+                <select id="${prefix}-type" style="padding:8px 10px;border:1.5px solid #dc2626;border-radius:8px;font-size:12px;font-weight:800;color:#991b1b;background:#fff">
+                  <option value="SOLD">Type: Sold</option>
+                  <option value="USED">Type: Used</option>
+                  <option value="SPOILAGE">Type: Spoilage</option>
+                </select>
+              ` : ''}
+              <div style="display:flex;border:1px solid #d4d4d8;border-radius:8px;overflow:hidden;background:#fff">
+                <button type="button" id="${prefix}-view-grid" style="padding:7px 10px;font-size:12px;font-weight:700;border:none;cursor:pointer">⊞ Grid</button>
+                <button type="button" id="${prefix}-view-list" style="padding:7px 10px;font-size:12px;font-weight:700;border:none;cursor:pointer">☰ List</button>
+              </div>
+            </div>
+            <div id="${prefix}-picker-grid" style="max-height:230px;overflow-y:auto;padding-right:2px"></div>
+          </div>
+        `;
+      }
+
+      function mountItemPicker({ prefix, getStockLoc, onPickItem }) {
+        const searchEl = document.getElementById(`${prefix}-search`);
+        const catEl = document.getElementById(`${prefix}-cat`);
+        const gridEl = document.getElementById(`${prefix}-picker-grid`);
+        const btnGrid = document.getElementById(`${prefix}-view-grid`);
+        const btnList = document.getElementById(`${prefix}-view-list`);
+
+        const modalBox = document.querySelector('#modal-overlay > div');
+        if (modalBox) modalBox.style.maxWidth = '680px';
+
+        function syncToggleStyle() {
+          btnGrid.style.background = pickerViewMode === 'grid' ? '#18181b' : '#fff';
+          btnGrid.style.color = pickerViewMode === 'grid' ? '#fff' : '#3f3f46';
+          btnList.style.background = pickerViewMode === 'list' ? '#18181b' : '#fff';
+          btnList.style.color = pickerViewMode === 'list' ? '#fff' : '#3f3f46';
+        }
+
+        function renderPicker() {
+          syncToggleStyle();
+          const q = searchEl.value.trim().toLowerCase();
+          const cat = catEl.value;
+          const loc = getStockLoc();
+          const matches = state.items.filter(i => {
+            const matchQ = !q || i.sku.toLowerCase().includes(q) || i.name.toLowerCase().includes(q);
+            const matchC = cat === 'ALL' || i.category === cat;
+            return matchQ && matchC;
+          });
+
+          if (!matches.length) {
+            gridEl.innerHTML = `<div style="padding:20px;text-align:center;color:#a1a1aa;font-size:13px">No matching items found.</div>`;
+            return;
+          }
+
+          if (pickerViewMode === 'grid') {
+            gridEl.style.display = 'grid';
+            gridEl.style.gridTemplateColumns = 'repeat(auto-fill, minmax(195px, 1fr))';
+            gridEl.style.gap = '8px';
+            gridEl.innerHTML = matches.map(it => {
+              const stk = getLocStock(it, loc);
+              return `
+                <button type="button" data-pick-sku="${esc(it.sku)}" style="text-align:left;background:#fff;border:1px solid #e4e4e7;border-radius:10px;padding:10px;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;gap:6px;transition:border-color 0.15s">
+                  <div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
+                      <span style="font-size:11px;font-weight:800;color:#dc2626">${esc(it.sku)}</span>
+                      <span style="font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;background:${stk > 0 ? '#ecfdf5' : '#fef2f2'};color:${stk > 0 ? '#059669' : '#e11d48'}">Stock: ${stk}</span>
+                    </div>
+                    <div style="font-size:13px;font-weight:700;color:#18181b;line-height:1.3">${esc(it.name)}</div>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid #f4f4f5;padding-top:6px">
+                    <span style="font-size:12px;font-weight:700;color:#52525b">${money(it.unitCost)}</span>
+                    <span style="font-size:11px;font-weight:800;background:#18181b;color:#fff;padding:3px 9px;border-radius:6px">+ Add</span>
+                  </div>
+                </button>
+              `;
+            }).join('');
+          } else {
+            gridEl.style.display = 'flex';
+            gridEl.style.flexDirection = 'column';
+            gridEl.style.gap = '6px';
+            gridEl.innerHTML = matches.map(it => {
+              const stk = getLocStock(it, loc);
+              return `
+                <button type="button" data-pick-sku="${esc(it.sku)}" style="text-align:left;background:#fff;border:1px solid #e4e4e7;border-radius:9px;padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px">
+                  <div style="flex:1">
+                    <span style="font-size:11px;font-weight:800;color:#dc2626;margin-right:6px">${esc(it.sku)}</span>
+                    <strong style="font-size:13.5px;color:#18181b">${esc(it.name)}</strong>
+                    <div style="font-size:11px;color:#71717a;margin-top:2px">${esc(it.category)} · On Hand: <strong>${stk}</strong> · ${money(it.unitCost)}</div>
+                  </div>
+                  <span style="font-size:12px;font-weight:800;background:#18181b;color:#fff;padding:5px 11px;border-radius:7px;white-space:nowrap">+ Add</span>
+                </button>
+              `;
+            }).join('');
+          }
+
+          gridEl.querySelectorAll('[data-pick-sku]').forEach(btn => {
+            btn.onclick = () => {
+              const it = state.items.find(x => x.sku === btn.dataset.pickSku);
+              if (it) onPickItem(it);
+            };
+          });
+        }
+
+        btnGrid.onclick = () => { pickerViewMode = 'grid'; localStorage.setItem('myy_picker_view', 'grid'); renderPicker(); };
+        btnList.onclick = () => { pickerViewMode = 'list'; localStorage.setItem('myy_picker_view', 'list'); renderPicker(); };
+        searchEl.oninput = renderPicker;
+        catEl.onchange = renderPicker;
+        renderPicker();
+        return { refresh: renderPicker };
+      }
+
       function openDailyUsageModal() {
         let logItems = [];
         const defaultLoc = ui.location;
@@ -583,60 +701,26 @@ text.textContent = label;
                 <input id="du-user" type="text" required placeholder="Type your name..." value="${esc(lastTypedUser)}" />
               </div>
             </div>
-            <div class="field" style="margin-bottom:8px">
-              <label>Search SKU or Item Name</label>
-              <input id="du-search" type="text" placeholder="Type e.g. BEEF, SIOMAI, MYY004..." />
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 105px 72px auto;gap:6px;align-items:end;margin-bottom:12px">
-              <div class="field" style="margin:0"><label>Select Item</label>
-                <select id="du-sku"></select>
-              </div>
-              <div class="field" style="margin:0"><label>Type</label>
-                <select id="du-type">
-                  <option value="SOLD">Sold</option>
-                  <option value="USED">Used</option>
-                  <option value="SPOILAGE">Spoilage</option>
-                </select>
-              </div>
-              <div class="field" style="margin:0"><label>Qty</label>
-                <input id="du-qty" type="number" min="0.1" step="any" value="1" />
-              </div>
-              <button type="button" id="du-add-btn" class="btn btn-dark" style="height:38px">+ Add</button>
-            </div>
-            <div id="du-list" style="border:1px solid #e4e4e7;border-radius:10px;padding:10px;min-height:60px;max-height:220px;overflow-y:auto;margin-bottom:12px;font-size:12px"></div>
-            <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:13px;margin-bottom:12px">
+            ${buildItemPickerHTML('du', true)}
+            <div style="font-size:11px;font-weight:800;color:#52525b;text-transform:uppercase;margin-bottom:4px">Selected Items to Deduct</div>
+            <div id="du-list" style="border:1px solid #e4e4e7;border-radius:10px;padding:10px;min-height:56px;max-height:190px;overflow-y:auto;margin-bottom:12px;font-size:12.5px"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:14px;margin-bottom:12px">
               <span>Total Cost Value Deducted:</span>
               <span id="du-total">₱0.00</span>
             </div>
-            <button type="button" id="du-submit-btn" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px">
+            <button type="button" id="du-submit-btn" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px;padding:11px;font-size:13.5px">
               Deduct from Branch Inventory
             </button>
           </div>
         `);
 
         const locSelect = document.getElementById('du-location');
-        const skuSelect = document.getElementById('du-sku');
-        const searchInput = document.getElementById('du-search');
-
-        function populateDuOptions(filterText = '') {
-          const q = filterText.trim().toLowerCase();
-          const curLoc = locSelect.value;
-          const matches = state.items.filter(i =>
-            !q || i.sku.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)
-          );
-          skuSelect.innerHTML = matches.length
-            ? matches.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.name)} (On Hand: ${getLocStock(i, curLoc)})</option>`).join('')
-            : `<option value="">No matching items</option>`;
-        }
-        populateDuOptions();
-        searchInput.oninput = () => populateDuOptions(searchInput.value);
-        locSelect.onchange = () => populateDuOptions(searchInput.value);
 
         function renderDuList() {
           const listEl = document.getElementById('du-list');
           const totalEl = document.getElementById('du-total');
           if (!logItems.length) {
-            listEl.innerHTML = `<div style="color:#a1a1aa;text-align:center;padding:12px">No items added yet. Pick an item, select Sold / Used / Spoilage, and click <strong>+ Add</strong>.</div>`;
+            listEl.innerHTML = `<div style="color:#a1a1aa;text-align:center;padding:10px">Tap any item card above to add it here.</div>`;
             totalEl.textContent = '₱0.00';
             return;
           }
@@ -645,13 +729,13 @@ text.textContent = label;
             return `
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f4f4f5">
                 <div style="flex:1">
-                  <span style="font-size:10px;font-weight:800;color:${tagColor};border:1px solid ${tagColor};border-radius:4px;padding:1px 5px;margin-right:4px">${row.type}</span>
+                  <span style="font-size:10px;font-weight:800;color:${tagColor};border:1px solid ${tagColor};border-radius:4px;padding:1px 5px;margin-right:5px">${row.type}</span>
                   <strong>${esc(row.name)}</strong>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px">
-                  <input type="number" min="0.1" step="any" data-du-qty="${idx}" value="${row.qty}" style="width:60px;padding:3px 6px;border:1px solid #d4d4d8;border-radius:6px;text-align:right;font-weight:700" />
-                  <strong style="min-width:65px;text-align:right">${money(row.qty * row.unitCost)}</strong>
-                  <button type="button" data-du-rm="${idx}" style="border:none;background:none;color:#e11d48;cursor:pointer;font-weight:700">✕</button>
+                  <input type="number" min="0.1" step="any" data-du-qty="${idx}" value="${row.qty}" style="width:66px;padding:4px 6px;border:1px solid #d4d4d8;border-radius:6px;text-align:right;font-weight:800;font-size:13px" />
+                  <strong style="min-width:70px;text-align:right">${money(row.qty * row.unitCost)}</strong>
+                  <button type="button" data-du-rm="${idx}" style="border:none;background:none;color:#e11d48;cursor:pointer;font-weight:800;font-size:14px">✕</button>
                 </div>
               </div>
             `;
@@ -674,24 +758,22 @@ text.textContent = label;
         }
         renderDuList();
 
-        document.getElementById('du-add-btn').onclick = () => {
-          const sku = skuSelect.value;
-          const type = document.getElementById('du-type').value;
-          const qty = Number(document.getElementById('du-qty').value) || 0;
-          if (!sku || qty <= 0) return;
-          const it = state.items.find(x => x.sku === sku);
-          if (!it) return;
-          const existing = logItems.find(r => r.sku === sku && r.type === type);
-          if (existing) existing.qty = Number((existing.qty + qty).toFixed(2));
-          else logItems.push({ sku: it.sku, name: it.name, unitCost: it.unitCost, type, qty });
-          document.getElementById('du-qty').value = '1';
-          searchInput.value = '';
-          populateDuOptions();
-          renderDuList();
-        };
+        const picker = mountItemPicker({
+          prefix: 'du',
+          getStockLoc: () => locSelect.value,
+          onPickItem: it => {
+            const type = document.getElementById('du-type').value;
+            const existing = logItems.find(r => r.sku === it.sku && r.type === type);
+            if (existing) existing.qty = Number((existing.qty + 1).toFixed(2));
+            else logItems.push({ sku: it.sku, name: it.name, unitCost: it.unitCost, type, qty: 1 });
+            renderDuList();
+            toast(`+1 ${it.name} (${type})`);
+          }
+        });
+        locSelect.onchange = () => picker.refresh();
 
         document.getElementById('du-submit-btn').onclick = () => {
-          if (!logItems.length) { toast('Add at least one sold, used, or spoiled item first!'); return; }
+          if (!logItems.length) { toast('Tap at least one item card first!'); return; }
           const staff = document.getElementById('du-user').value.trim();
           if (!staff) { toast('Please enter your name!'); document.getElementById('du-user').focus(); return; }
           lastTypedUser = staff;
@@ -722,7 +804,6 @@ text.textContent = label;
           toast(`Deducted ${logItems.length} item(s) from ${targetLoc}`);
         };
       }
-
 
       function renderKPIs() {
         ensureTopControls();
@@ -956,6 +1037,8 @@ text.textContent = label;
 
       const overlay = document.getElementById('modal-overlay');
       function openModal(title, html) {
+        const modalBox = document.querySelector('#modal-overlay > div');
+        if (modalBox) modalBox.style.maxWidth = '520px';
         document.getElementById('modal-title').textContent = title;
         document.getElementById('modal-body').innerHTML = html;
         overlay.classList.remove('hidden');
@@ -984,48 +1067,24 @@ text.textContent = label;
                 <input id="cart-user" type="text" required placeholder="Type name who ordered..." value="${esc(existingOrder?.createdBy || lastTypedUser)}" />
               </div>
             </div>
-            <div class="field" style="margin-bottom:8px">
-              <label>Search SKU or Item Name</label>
-              <input id="cart-search" type="text" placeholder="Type e.g. BEEF, SIOMAI, MYY004..." />
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 78px auto;gap:8px;align-items:end;margin-bottom:12px">
-              <div class="field" style="margin:0"><label>Select Item</label>
-                <select id="cart-sku"></select>
-              </div>
-              <div class="field" style="margin:0"><label>Qty</label><input id="cart-qty" type="number" min="0.5" step="any" value="1" /></div>
-              <button type="button" id="cart-add-btn" class="btn btn-red" style="height:38px">+ Add</button>
-            </div>
-            <div id="cart-list" style="border:1px solid #e4e4e7;border-radius:10px;padding:10px;min-height:60px;max-height:220px;overflow-y:auto;margin-bottom:12px;font-size:12px"></div>
+            ${buildItemPickerHTML('cart', false)}
+            <div style="font-size:11px;font-weight:800;color:#52525b;text-transform:uppercase;margin-bottom:4px">Order Cart Items</div>
+            <div id="cart-list" style="border:1px solid #e4e4e7;border-radius:10px;padding:10px;min-height:56px;max-height:190px;overflow-y:auto;margin-bottom:12px;font-size:12.5px"></div>
             <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:14px;margin-bottom:12px">
               <span>Order Total:</span>
               <span id="cart-total">₱0.00</span>
             </div>
-            <button type="button" id="cart-submit-btn" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px">
+            <button type="button" id="cart-submit-btn" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px;padding:11px;font-size:13.5px">
               ${existingOrder ? 'Save Updated Order' : 'Submit Order & Generate DR'}
             </button>
           </div>
         `);
 
-        const skuSelect = document.getElementById('cart-sku');
-        const searchInput = document.getElementById('cart-search');
-
-        function populateSkuOptions(filterText = '') {
-          const q = filterText.trim().toLowerCase();
-          const matches = state.items.filter(i =>
-            !q || i.sku.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)
-          );
-          skuSelect.innerHTML = matches.length
-            ? matches.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.name)} (Commi: ${getLocStock(i, COMMISSARY_LOC)})</option>`).join('')
-            : `<option value="">No matching items</option>`;
-        }
-        populateSkuOptions();
-        searchInput.oninput = () => populateSkuOptions(searchInput.value);
-
         function renderCart() {
           const listEl = document.getElementById('cart-list');
           const totalEl = document.getElementById('cart-total');
           if (!cart.length) {
-            listEl.innerHTML = `<div style="color:#a1a1aa;text-align:center;padding:12px">Cart is empty. Pick an item above and click <strong>+ Add</strong>.</div>`;
+            listEl.innerHTML = `<div style="color:#a1a1aa;text-align:center;padding:10px">Cart is empty. Tap any item card above to add it here.</div>`;
             totalEl.textContent = '₱0.00';
             return;
           }
@@ -1033,9 +1092,9 @@ text.textContent = label;
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f4f4f5">
               <div style="flex:1"><strong>${esc(c.name)}</strong> <span style="color:#71717a">(${money(c.unitCost)})</span></div>
               <div style="display:flex;align-items:center;gap:6px">
-                <input type="number" min="0.1" step="any" data-edit-qty="${idx}" value="${c.qty}" style="width:62px;padding:3px 6px;border:1px solid #d4d4d8;border-radius:6px;text-align:right;font-weight:700" />
-                <strong style="min-width:68px;text-align:right">${money(c.qty * c.unitCost)}</strong>
-                <button type="button" data-rm-cart="${idx}" style="border:none;background:none;color:#e11d48;cursor:pointer;font-weight:700">✕</button>
+                <input type="number" min="0.1" step="any" data-edit-qty="${idx}" value="${c.qty}" style="width:66px;padding:4px 6px;border:1px solid #d4d4d8;border-radius:6px;text-align:right;font-weight:800;font-size:13px" />
+                <strong style="min-width:70px;text-align:right">${money(c.qty * c.unitCost)}</strong>
+                <button type="button" data-rm-cart="${idx}" style="border:none;background:none;color:#e11d48;cursor:pointer;font-weight:800;font-size:14px">✕</button>
               </div>
             </div>
           `).join('');
@@ -1046,8 +1105,8 @@ text.textContent = label;
             inp.onchange = () => {
               const idx = Number(inp.dataset.editQty);
               const val = Number(inp.value) || 0;
-              if (val <= 0) { cart.splice(idx, 1); }
-              else { cart[idx].qty = Number(val.toFixed(2)); }
+              if (val <= 0) cart.splice(idx, 1);
+              else cart[idx].qty = Number(val.toFixed(2));
               renderCart();
             };
           });
@@ -1057,23 +1116,20 @@ text.textContent = label;
         }
         renderCart();
 
-        document.getElementById('cart-add-btn').onclick = () => {
-          const sku = skuSelect.value;
-          const qty = Number(document.getElementById('cart-qty').value) || 0;
-          if (!sku || qty <= 0) return;
-          const it = state.items.find(x => x.sku === sku);
-          if (!it) return;
-          const existing = cart.find(c => c.sku === sku);
-          if (existing) { existing.qty = Number((existing.qty + qty).toFixed(2)); }
-          else { cart.push({ sku: it.sku, name: it.name, unitCost: it.unitCost, qty }); }
-          document.getElementById('cart-qty').value = '1';
-          searchInput.value = '';
-          populateSkuOptions();
-          renderCart();
-        };
+        mountItemPicker({
+          prefix: 'cart',
+          getStockLoc: () => COMMISSARY_LOC,
+          onPickItem: it => {
+            const existing = cart.find(c => c.sku === it.sku);
+            if (existing) existing.qty = Number((existing.qty + 1).toFixed(2));
+            else cart.push({ sku: it.sku, name: it.name, unitCost: it.unitCost, qty: 1 });
+            renderCart();
+            toast(`+1 ${it.name} added to cart`);
+          }
+        });
 
         document.getElementById('cart-submit-btn').onclick = () => {
-          if (!cart.length) { toast('Add at least one item to the cart first!'); return; }
+          if (!cart.length) { toast('Tap at least one item card first!'); return; }
           const orderedBy = document.getElementById('cart-user').value.trim();
           if (!orderedBy) { toast('Please type the name of the person who ordered!'); document.getElementById('cart-user').focus(); return; }
           lastTypedUser = orderedBy;
@@ -1101,6 +1157,7 @@ text.textContent = label;
           }
         };
       }
+
 
       document.addEventListener('click', e => {
         const tabBtn = e.target.closest('[data-tab]');
