@@ -1518,6 +1518,76 @@ text.textContent = label;
       });
 
       renderAll();
+            const ADMIN_RESET_PIN = '1234'; // <-- Change this to your preferred password/PIN
+
+      function openResetOrdersModal() {
+        openModal('🔒 Authorized Reset · Orders & Logs', `
+          <form id="form-reset-orders">
+            <div style="font-size:12.5px;color:#52525b;margin-bottom:12px">
+              Enter the manager password to delete demo/test orders and reset the DR counter back to <strong>DR001</strong>.
+            </div>
+            <div class="field">
+              <label>Manager Password / PIN</label>
+              <input name="pin" type="password" required placeholder="Enter password..." autocomplete="off" />
+            </div>
+            <div class="field" style="display:flex;align-items:center;gap:8px;margin-top:8px">
+              <input id="chk-clear-mov" name="clearMov" type="checkbox" style="width:auto" />
+              <label for="chk-clear-mov" style="margin:0;font-size:12px;cursor:pointer">Also clear Stock Movements history log</label>
+            </div>
+            <div class="field" style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
+              <input id="chk-reset-stock" name="resetStock" type="checkbox" style="width:auto" />
+              <label for="chk-reset-stock" style="margin:0;font-size:12px;cursor:pointer">Also reset all On-Hand stock counts to 0</label>
+            </div>
+            <button type="submit" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px">
+              Confirm Reset
+            </button>
+          </form>
+        `);
+
+        document.getElementById('form-reset-orders').onsubmit = ev => {
+          ev.preventDefault();
+          const entered = ev.target.pin.value.trim();
+          if (entered !== ADMIN_RESET_PIN) {
+            toast('❌ Incorrect password! Access denied.');
+            ev.target.pin.value = '';
+            ev.target.pin.focus();
+            return;
+          }
+
+          state.orders = [];
+          state.nextPo = 1;
+
+          if (ev.target.clearMov.checked) {
+            state.movements = [];
+          }
+          if (ev.target.resetStock.checked) {
+            state.items.forEach(it => {
+              state.locations.forEach(loc => setLocStock(it, loc, 0));
+            });
+          }
+
+          saveState();
+          closeModal();
+          renderAll();
+          toast('✅ Orders reset to DR001!');
+        };
+      }
+
+      (function injectClearOrdersButton() {
+        const ordersView = document.getElementById('view-orders');
+        if (!ordersView || document.getElementById('btn-clear-orders')) return;
+        const bar = ordersView.querySelector('.toolbar') || ordersView.firstElementChild;
+        if (!bar) return;
+        const btn = document.createElement('button');
+        btn.id = 'btn-clear-orders';
+        btn.type = 'button';
+        btn.className = 'btn';
+        btn.style.cssText = 'color:#e11d48;border-color:#fecdd3;font-size:12px';
+        btn.textContent = '🔒 Clear Orders';
+        btn.onclick = openResetOrdersModal;
+        bar.appendChild(btn);
+      })();
+
       pullFromSupabase();
       setInterval(() => {
         if (!document.querySelector('.modal-overlay:not(.hidden)')) {
