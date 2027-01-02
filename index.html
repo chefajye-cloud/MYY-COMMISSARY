@@ -273,6 +273,28 @@
   </div>
 
   <div id="toast-box"></div>
+  <div id="login-overlay" style="position:fixed;inset:0;background:#18181b;display:flex;align-items:center;justify-content:center;padding:16px;z-index:100">
+    <div style="background:#fff;border-radius:16px;width:100%;max-width:380px;padding:24px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.4)">
+      <div style="text-align:center;margin-bottom:18px">
+        <div style="font-size:28px;margin-bottom:4px">🏭</div>
+        <h2 style="font-size:18px;font-weight:900;color:#18181b">MYY Commissary Login</h2>
+        <p style="font-size:12px;color:#71717a">Select your name &amp; enter your 4-digit PIN to track movements</p>
+      </div>
+      <form id="form-staff-login">
+        <div class="field">
+          <label>Staff Member</label>
+          <select id="login-user-select" required style="width:100%;padding:10px;font-size:14px;font-weight:700"></select>
+        </div>
+        <div class="field" style="margin-bottom:16px">
+          <label>4-Digit PIN</label>
+          <input id="login-pin-input" type="password" inputmode="numeric" maxlength="8" required placeholder="••••" style="width:100%;padding:10px;font-size:16px;letter-spacing:4px;text-align:center;font-weight:800" />
+        </div>
+        <button type="submit" class="btn btn-red" style="width:100%;justify-content:center;padding:11px;font-size:14px;border-radius:10px">
+          🔓 Sign In
+        </button>
+      </form>
+    </div>
+  </div>
 
   <script>
     (() => {
@@ -387,6 +409,8 @@ text.textContent = label;
             if (!state.locations.includes(COMMISSARY_LOC)) state.locations.unshift(COMMISSARY_LOC);
             if (!Array.isArray(state.orders)) state.orders = [];
             if (!Array.isArray(state.movements)) state.movements = [];
+            if (!Array.isArray(state.users) || !state.users.length) state.users = [...DEFAULT_USERS];
+            syncAuthUI();
 
             try { localStorage.setItem(LOCAL_KEY, JSON.stringify(state)); } catch (e) {}
             renderAll();
@@ -1685,6 +1709,172 @@ text.textContent = label;
         btn.onclick = openResetOrdersModal;
         bar.appendChild(btn);
       })();
+      const DEFAULT_USERS = [
+        { name: 'CHEF AUNER', role: 'Manager', pin: '1234' },
+        { name: 'COMMISSARY STAFF', role: 'Commissary', pin: '1111' },
+        { name: 'DRIVER / RIDER', role: 'Driver', pin: '2222' },
+        { name: 'BRANCH STAFF (MYY)', role: 'Branch', pin: '3333' },
+        { name: 'BRANCH STAFF (LOLA OTE)', role: 'Branch', pin: '4444' }
+      ];
+
+      if (!Array.isArray(state.users) || !state.users.length) {
+        state.users = [...DEFAULT_USERS];
+      }
+
+      let loggedInUser = null;
+      try {
+        const savedSession = JSON.parse(sessionStorage.getItem('myy_logged_user') || 'null');
+        if (savedSession && savedSession.name) loggedInUser = savedSession;
+      } catch (e) {}
+
+      function getActiveStaffName() {
+        return (loggedInUser && loggedInUser.name) || lastTypedUser || 'STAFF';
+      }
+
+      function refreshLoginDropdown() {
+        const sel = document.getElementById('login-user-select');
+        if (!sel) return;
+        const list = (Array.isArray(state.users) && state.users.length) ? state.users : DEFAULT_USERS;
+        sel.innerHTML = list.map(u => `<option value="${esc(u.name)}">${esc(u.name)} (${esc(u.role)})</option>`).join('');
+      }
+
+      function syncAuthUI() {
+        const overlayEl = document.getElementById('login-overlay');
+        if (!overlayEl) return;
+        if (loggedInUser && loggedInUser.name) {
+          overlayEl.style.display = 'none';
+          lastTypedUser = loggedInUser.name;
+          localStorage.setItem('myy_last_user', loggedInUser.name);
+        } else {
+          refreshLoginDropdown();
+          overlayEl.style.display = 'flex';
+        }
+
+        const navBtns = document.querySelector('.nav-btns');
+        if (navBtns && loggedInUser) {
+          let pill = document.getElementById('active-login-pill');
+          if (!pill) {
+            pill = document.createElement('button');
+            pill.id = 'active-login-pill';
+            pill.type = 'button';
+            pill.className = 'btn';
+            pill.style.cssText = 'border-color:#2563eb;color:#1e3a8a;background:#eff6ff;font-size:12px';
+            pill.onclick = () => {
+              if (confirm(`Sign out from ${loggedInUser.name}?`)) {
+                loggedInUser = null;
+                sessionStorage.removeItem('myy_logged_user');
+                syncAuthUI();
+              }
+            };
+            navBtns.appendChild(pill);
+          }
+          pill.textContent = `👤 ${loggedInUser.name} · Switch`;
+
+          let usersBtn = document.getElementById('btn-manage-users');
+          if (!usersBtn) {
+            usersBtn = document.createElement('button');
+            usersBtn.id = 'btn-manage-users';
+            usersBtn.type = 'button';
+            usersBtn.className = 'btn';
+            usersBtn.style.cssText = 'font-size:12px';
+            usersBtn.textContent = '👥 Staff Users';
+            usersBtn.onclick = openStaffUsersModal;
+            navBtns.appendChild(usersBtn);
+          }
+        }
+      }
+
+      document.getElementById('form-staff-login').onsubmit = ev => {
+        ev.preventDefault();
+        const chosenName = document.getElementById('login-user-select').value;
+        const enteredPin = document.getElementById('login-pin-input').value.trim();
+        const list = (Array.isArray(state.users) && state.users.length) ? state.users : DEFAULT_USERS;
+        const match = list.find(u => u.name === chosenName && String(u.pin) === enteredPin);
+        if (!match) {
+          toast('❌ Wrong PIN! Please try again.');
+          document.getElementById('login-pin-input').value = '';
+          document.getElementById('login-pin-input').focus();
+          return;
+        }
+        loggedInUser = { name: match.name, role: match.role };
+        sessionStorage.setItem('myy_logged_user', JSON.stringify(loggedInUser));
+        document.getElementById('login-pin-input').value = '';
+        syncAuthUI();
+        renderAll();
+        toast(`Welcome, ${match.name}!`);
+      };
+
+      function openStaffUsersModal() {
+        const pinCheck = prompt('Enter Manager Password / PIN to manage staff accounts:');
+        if (pinCheck !== ADMIN_RESET_PIN) {
+          if (pinCheck !== null) toast('❌ Incorrect Manager PIN.');
+          return;
+        }
+        function renderUsersList() {
+          if (!Array.isArray(state.users) || !state.users.length) state.users = [...DEFAULT_USERS];
+          openModal('👥 Manage Staff Login Accounts', `
+            <div>
+              <form id="form-add-staff-user" style="display:grid;grid-template-columns:1fr 110px 80px auto;gap:6px;margin-bottom:14px">
+                <input name="uname" type="text" placeholder="Full Name..." required style="padding:8px;font-size:12.5px" />
+                <select name="urole" style="padding:8px;font-size:12px">
+                  <option value="Branch">Branch</option>
+                  <option value="Commissary">Commissary</option>
+                  <option value="Driver">Driver</option>
+                  <option value="Manager">Manager</option>
+                </select>
+                <input name="upin" type="text" maxlength="6" placeholder="PIN" required style="padding:8px;font-size:12.5px;text-align:center" />
+                <button type="submit" class="btn btn-red">+ Add</button>
+              </form>
+              <div style="border:1px solid #e4e4e7;border-radius:10px;overflow:hidden">
+                ${state.users.map((u, idx) => `
+                  <div style="padding:9px 12px;border-bottom:1px solid #f4f4f5;display:flex;justify-content:space-between;align-items:center;font-size:12.5px">
+                    <div>
+                      <strong>${esc(u.name)}</strong>
+                      <span style="font-size:11px;color:#71717a;margin-left:6px">${esc(u.role)} · PIN: <code>${esc(u.pin)}</code></span>
+                    </div>
+                    ${state.users.length > 1 ? `<button type="button" data-del-user="${idx}" class="btn" style="padding:3px 8px;font-size:11px;color:#e11d48;border-color:#fecdd3">Remove</button>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `);
+          document.getElementById('form-add-staff-user').onsubmit = ev => {
+            ev.preventDefault();
+            const uname = ev.target.uname.value.trim().toUpperCase();
+            const urole = ev.target.urole.value;
+            const upin = ev.target.upin.value.trim();
+            if (!uname || !upin) return;
+            if (state.users.some(x => x.name === uname)) { toast('User already exists!'); return; }
+            state.users.push({ name: uname, role: urole, pin: upin });
+            saveState();
+            renderUsersList();
+            toast(`Added user: ${uname}`);
+          };
+          document.querySelectorAll('[data-del-user]').forEach(btn => {
+            btn.onclick = () => {
+              state.users.splice(Number(btn.dataset.delUser), 1);
+              saveState();
+              renderUsersList();
+              toast('Staff user removed');
+            };
+          });
+        }
+        renderUsersList();
+      }
+
+      // Auto-stamp logged-in user onto any movement or action that doesn't specify one
+      const _origSaveState = saveState;
+      saveState = function () {
+        const actor = getActiveStaffName();
+        if (Array.isArray(state.movements)) {
+          state.movements.forEach(m => {
+            if (!m.user) m.user = actor;
+          });
+        }
+        _origSaveState();
+      };
+
+      syncAuthUI();
 
       pullFromSupabase();
       setInterval(() => {
