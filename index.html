@@ -878,14 +878,18 @@ text.textContent = label;
           toast(`Deducted ${logItems.length} item(s) from ${targetLoc}`);
         };
       }
-      function openDailyProductionModal() {
+            function openDailyProductionModal() {
         let prodItems = [];
         const activeUser = getActiveStaffName();
+        const todayStr = new Date().toISOString().slice(0, 10);
         openModal('🍳 Commissary Daily Production Log', `
           <div>
-            <div class="grid-2">
+            <div class="grid-3">
               <div class="field"><label>Production Location</label>
                 <input type="text" value="${esc(COMMISSARY_LOC)}" readonly style="background:#f4f4f5;font-weight:700;color:#18181b" />
+              </div>
+              <div class="field"><label>Production Date</label>
+                <input id="dp-date" type="date" value="${todayStr}" required style="font-weight:700" />
               </div>
               <div class="field"><label>Prepared / Logged By</label>
                 <input id="dp-user" type="text" required value="${esc(activeUser)}" />
@@ -960,7 +964,7 @@ text.textContent = label;
         document.getElementById('dp-submit-btn').onclick = () => {
           if (!prodItems.length) { toast('Tap at least one item card first!'); return; }
           const staff = document.getElementById('dp-user').value.trim() || getActiveStaffName();
-          const today = new Date().toISOString().slice(0, 10);
+          const prodDate = document.getElementById('dp-date').value || todayStr;
 
           prodItems.forEach(row => {
             const it = state.items.find(x => x.sku === row.sku);
@@ -974,7 +978,8 @@ text.textContent = label;
                 location: COMMISSARY_LOC,
                 user: staff,
                 delta: row.qty,
-                note: `[${COMMISSARY_LOC}] [PRODUCTION] Daily batch (${today})`,
+                prodDate,
+                note: `[${COMMISSARY_LOC}] [PRODUCTION] Daily batch (${prodDate})`,
                 ts: Date.now()
               });
             }
@@ -984,9 +989,10 @@ text.textContent = label;
           saveState();
           closeModal();
           renderAll();
-          toast(`✅ Added ${prodItems.length} produced item(s) to Commissary stock!`);
+          toast(`✅ Added ${prodItems.length} produced item(s) for ${prodDate}!`);
         };
       }
+
       function openProductionLogModal() {
         const todayStr = new Date().toISOString().slice(0, 10);
         openModal('🍳 Daily Production Summary & Log', `
