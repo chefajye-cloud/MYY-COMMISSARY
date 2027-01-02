@@ -1347,10 +1347,15 @@ text.textContent = label;
           return;
         }
 
-        const dispBtn = e.target.closest('[data-dispatch-order]');
+                const dispBtn = e.target.closest('[data-dispatch-order]');
         if (dispBtn) {
           const ord = state.orders.find(o => o.id === dispBtn.dataset.dispatchOrder);
           if (!ord) return;
+          const unchecked = ord.items.filter(l => !l.checked).length;
+          if (unchecked > 0) {
+            toast(`⚠️ Please check all items first (${unchecked} unchecked remaining).`);
+            return;
+          }
           openModal(`Prepare & Dispatch · ${ord.id}`, `
             <form id="form-dispatch">
               <div style="font-size:12px;margin-bottom:12px">Confirm preparation &amp; dispatch of <strong>${ord.items.length} item(s)</strong> to <strong>${esc(ord.branch)}</strong>. This deducts stock from Commissary.</div>
@@ -1379,6 +1384,7 @@ text.textContent = label;
                 state.movements.unshift({
                   sku: it.sku,
                   name: it.name,
+                  unit: line.unit || it.unit || 'PC',
                   location: COMMISSARY_LOC,
                   user: prepStaff,
                   delta: -qty,
@@ -1416,21 +1422,25 @@ text.textContent = label;
               <table style="width:100%;border-collapse:collapse;margin-bottom:12px;font-size:12px">
                 <thead>
                   <tr style="border-bottom:1px solid #d4d4d8;text-align:left;color:#52525b">
-                    <th style="padding:6px 4px">Qty</th>
+                    <th style="padding:6px 4px">Qty / Unit</th>
                     <th style="padding:6px 4px">SKU / Item</th>
-                    <th style="padding:6px 4px;text-align:right">Unit</th>
+                    <th style="padding:6px 4px;text-align:right">Unit Price</th>
                     <th style="padding:6px 4px;text-align:right">Amount</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${ord.items.map(l => `
-                    <tr style="border-bottom:1px solid #f4f4f5">
-                      <td style="padding:6px 4px;font-weight:700">${l.qty}</td>
-                      <td style="padding:6px 4px">${esc(l.sku)} · ${esc(l.name)}</td>
-                      <td style="padding:6px 4px;text-align:right">${money(l.unitCost)}</td>
-                      <td style="padding:6px 4px;text-align:right;font-weight:600">${money(l.qty * l.unitCost)}</td>
-                    </tr>
-                  `).join('')}
+                  ${ord.items.map(l => {
+                    const found = state.items.find(x => x.sku === l.sku);
+                    const unit = l.unit || (found && found.unit) || 'PC';
+                    return `
+                      <tr style="border-bottom:1px solid #f4f4f5">
+                        <td style="padding:6px 4px;font-weight:700">${l.qty} ${esc(unit)}</td>
+                        <td style="padding:6px 4px">${esc(l.sku)} · ${esc(l.name)}</td>
+                        <td style="padding:6px 4px;text-align:right">${money(l.unitCost)}</td>
+                        <td style="padding:6px 4px;text-align:right;font-weight:600">${money(l.qty * l.unitCost)}</td>
+                      </tr>
+                    `;
+                  }).join('')}
                 </tbody>
               </table>
               <div style="display:flex;justify-content:space-between;font-size:14px;font-weight:800;border-top:2px solid #18181b;padding-top:8px;margin-bottom:16px">
@@ -1453,6 +1463,19 @@ text.textContent = label;
           const ord = state.orders.find(o => o.id === shipBtn.dataset.shipOrder);
           if (!ord) return;
           const alreadyDispatched = ord.status === 'In Transit';
+          if (alreadyDispatched) {
+            const stillChecked = ord.items.filter(l => l.checked).length;
+            if (stillChecked > 0) {
+              toast(`⚠️ Please uncheck (remove strike) on all items as you receive them (${stillChecked} remaining).`);
+              return;
+            }
+          } else {
+            const unchecked = ord.items.filter(l => !l.checked).length;
+            if (unchecked > 0) {
+              toast(`⚠️ Please check all items first (${unchecked} unchecked remaining).`);
+              return;
+            }
+          }
           openModal(`Receive Order · ${ord.id}`, `
             <form id="form-receive">
               <div style="font-size:12px;margin-bottom:12px">Confirm receipt at <strong>${esc(ord.branch)}</strong>. Stock will be added to <strong>${esc(ord.branch)}</strong>${alreadyDispatched ? '' : ' and deducted from Commissary'}.</div>
@@ -1482,11 +1505,13 @@ text.textContent = label;
               const it = state.items.find(x => x.sku === line.sku);
               const qty = Number(line.qty) || 0;
               if (it && qty > 0) {
+                const unit = line.unit || it.unit || 'PC';
                 if (!alreadyDispatched) {
                   setLocStock(it, COMMISSARY_LOC, getLocStock(it, COMMISSARY_LOC) - qty);
                   state.movements.unshift({
                     sku: it.sku,
                     name: it.name,
+                    unit,
                     location: COMMISSARY_LOC,
                     user: prepStaff,
                     delta: -qty,
@@ -1499,6 +1524,7 @@ text.textContent = label;
                   state.movements.unshift({
                     sku: it.sku,
                     name: it.name,
+                    unit,
                     location: ord.branch,
                     user: recvStaff,
                     delta: qty,
@@ -1512,6 +1538,7 @@ text.textContent = label;
           };
         }
       });
+
 
       document.getElementById('search-input').addEventListener('input', e => { ui.search = e.target.value; renderInventory(); });
       document.getElementById('category-select').addEventListener('change', e => { ui.category = e.target.value; renderInventory(); });
