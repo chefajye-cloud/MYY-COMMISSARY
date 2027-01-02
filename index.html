@@ -1738,12 +1738,17 @@ text.textContent = label;
         return (loggedInUser && loggedInUser.name) || lastTypedUser || 'STAFF';
       }
 
-      function refreshLoginDropdown() {
+            function refreshLoginDropdown() {
         const sel = document.getElementById('login-user-select');
         if (!sel) return;
+        const currentChoice = sel.value;
         const list = (Array.isArray(state.users) && state.users.length) ? state.users : DEFAULT_USERS;
         sel.innerHTML = list.map(u => `<option value="${esc(u.name)}">${esc(u.name)} (${esc(u.role)})</option>`).join('');
+        if (currentChoice && list.some(u => u.name === currentChoice)) {
+          sel.value = currentChoice;
+        }
       }
+
 
         function syncAuthUI() {
         const overlayEl = document.getElementById('login-overlay');
