@@ -556,7 +556,17 @@ text.textContent = label;
           dailyBtn.textContent = '📊 Daily Sales / Usage';
           dailyBtn.onclick = openDailyUsageModal;
           catSel.parentNode.insertBefore(dailyBtn, catSel);
+               if (!document.getElementById('btn-daily-prod')) {
+          const prodBtn = document.createElement('button');
+          prodBtn.id = 'btn-daily-prod';
+          prodBtn.type = 'button';
+          prodBtn.className = 'btn btn-dark';
+          prodBtn.style.cssText = 'font-size:12px;padding:7px 10px';
+          prodBtn.textContent = '🍳 Daily Production';
+          prodBtn.onclick = openDailyProductionModal;
+          catSel.parentNode.insertBefore(prodBtn, catSel);
         }
+ }
       }
 
       function openBranchManagerModal() {
@@ -854,6 +864,115 @@ text.textContent = label;
           closeModal();
           renderAll();
           toast(`Deducted ${logItems.length} item(s) from ${targetLoc}`);
+        };
+      }
+      function openDailyProductionModal() {
+        let prodItems = [];
+        const activeUser = getActiveStaffName();
+        openModal('🍳 Commissary Daily Production Log', `
+          <div>
+            <div class="grid-2">
+              <div class="field"><label>Production Location</label>
+                <input type="text" value="${esc(COMMISSARY_LOC)}" readonly style="background:#f4f4f5;font-weight:700;color:#18181b" />
+              </div>
+              <div class="field"><label>Prepared / Logged By</label>
+                <input id="dp-user" type="text" required value="${esc(activeUser)}" />
+              </div>
+            </div>
+            ${buildItemPickerHTML('dp', false)}
+            <div style="font-size:11px;font-weight:800;color:#52525b;text-transform:uppercase;margin-bottom:4px">Produced Items to Add to Commissary Stock</div>
+            <div id="dp-list" style="border:1px solid #e4e4e7;border-radius:10px;padding:10px;min-height:48px;max-height:115px;overflow-y:auto;margin-bottom:10px;font-size:12.5px"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:14px;margin-bottom:10px">
+              <span>Total Production Cost Value:</span>
+              <span id="dp-total">₱0.00</span>
+            </div>
+            <button type="button" id="dp-submit-btn" class="btn btn-green" style="width:100%;justify-content:center;border-radius:10px;padding:11px;font-size:13.5px">
+              ✅ Add Production to Commissary Stock
+            </button>
+          </div>
+        `);
+
+        function renderDpList() {
+          const listEl = document.getElementById('dp-list');
+          const totalEl = document.getElementById('dp-total');
+          if (!prodItems.length) {
+            listEl.innerHTML = `<div style="color:#a1a1aa;text-align:center;padding:10px">Tap any item card above to log produced batches.</div>`;
+            totalEl.textContent = '₱0.00';
+            return;
+          }
+          listEl.innerHTML = prodItems.map((row, idx) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f4f4f5">
+              <div style="flex:1">
+                <span style="font-size:10px;font-weight:800;color:#16a34a;border:1px solid #16a34a;border-radius:4px;padding:1px 5px;margin-right:5px">PROD +</span>
+                <strong>${esc(row.name)}</strong>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <input type="number" min="0.1" step="any" data-dp-qty="${idx}" value="${row.qty}" style="width:66px;padding:4px 6px;border:1px solid #d4d4d8;border-radius:6px;text-align:right;font-weight:800;font-size:13px" />
+                <span style="font-size:11px;font-weight:700;color:#71717a;min-width:44px">${esc(row.unit || 'PC')}</span>
+                <strong style="min-width:70px;text-align:right">${money(row.qty * row.unitCost)}</strong>
+                <button type="button" data-dp-rm="${idx}" style="border:none;background:none;color:#e11d48;cursor:pointer;font-weight:800;font-size:14px">✕</button>
+              </div>
+            </div>
+          `).join('');
+          const sum = prodItems.reduce((s, r) => s + r.qty * r.unitCost, 0);
+          totalEl.textContent = money(sum);
+
+          listEl.querySelectorAll('[data-dp-qty]').forEach(inp => {
+            inp.onchange = () => {
+              const idx = Number(inp.dataset.dpQty);
+              const val = Number(inp.value) || 0;
+              if (val <= 0) prodItems.splice(idx, 1);
+              else prodItems[idx].qty = Number(val.toFixed(2));
+              renderDpList();
+            };
+          });
+          listEl.querySelectorAll('[data-dp-rm]').forEach(btn => {
+            btn.onclick = () => { prodItems.splice(Number(btn.dataset.dpRm), 1); renderDpList(); };
+          });
+        }
+        renderDpList();
+
+        mountItemPicker({
+          prefix: 'dp',
+          getStockLoc: () => COMMISSARY_LOC,
+          onPickItem: it => {
+            const unit = it.unit || 'PC';
+            const existing = prodItems.find(r => r.sku === it.sku);
+            if (existing) existing.qty = Number((existing.qty + 1).toFixed(2));
+            else prodItems.push({ sku: it.sku, name: it.name, unit, unitCost: it.unitCost, qty: 1 });
+            renderDpList();
+            toast(`+1 ${unit} ${it.name} added to production`);
+          }
+        });
+
+        document.getElementById('dp-submit-btn').onclick = () => {
+          if (!prodItems.length) { toast('Tap at least one item card first!'); return; }
+          const staff = document.getElementById('dp-user').value.trim() || getActiveStaffName();
+          const today = new Date().toISOString().slice(0, 10);
+
+          prodItems.forEach(row => {
+            const it = state.items.find(x => x.sku === row.sku);
+            if (it) {
+              const cur = getLocStock(it, COMMISSARY_LOC);
+              setLocStock(it, COMMISSARY_LOC, cur + row.qty);
+              state.movements.unshift({
+                sku: it.sku,
+                name: it.name,
+                unit: row.unit || it.unit || 'PC',
+                location: COMMISSARY_LOC,
+                user: staff,
+                delta: row.qty,
+                note: `[${COMMISSARY_LOC}] [PRODUCTION] Daily batch (${today})`,
+                ts: Date.now()
+              });
+            }
+          });
+
+          ui.location = COMMISSARY_LOC;
+          saveState();
+          closeModal();
+          renderAll();
+          toast(`✅ Added ${prodItems.length} produced item(s) to Commissary stock!`);
         };
       }
 
