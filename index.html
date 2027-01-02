@@ -1718,7 +1718,7 @@ text.textContent = label;
         bar.appendChild(btn);
       })();
       const DEFAULT_USERS = [
-        { name: 'CHEF AUNER', role: 'Manager', pin: '1234' },
+        { name: 'CHEF AJYE', role: 'Exc. Chef', pin: '1234' },
         { name: 'COMMISSARY STAFF', role: 'Commissary', pin: '1111' },
         { name: 'DRIVER / RIDER', role: 'Driver', pin: '2222' },
         { name: 'BRANCH STAFF (MYY)', role: 'Branch', pin: '3333' },
@@ -1808,7 +1808,7 @@ text.textContent = label;
         const match = combinedUsers.find(
           u => String(u.name || '').trim().toUpperCase() === chosenName && String(u.pin || '').trim() === enteredPin
         );
-        const isMasterAdmin = chosenName === 'CHEF AUNER' && enteredPin === String(ADMIN_RESET_PIN);
+        const isMasterAdmin = chosenName === 'CHEF AJYE' && enteredPin === String(ADMIN_RESET_PIN);
 
         if (!match && !isMasterAdmin) {
           toast('❌ Wrong PIN! Please try again.');
@@ -1817,7 +1817,7 @@ text.textContent = label;
           return;
         }
         loggedInUser = {
-          name: match ? match.name : 'CHEF AUNER',
+          name: match ? match.name : 'CHEF AJYE',
           role: match ? match.role : 'Manager'
         };
         sessionStorage.setItem('myy_logged_user', JSON.stringify(loggedInUser));
