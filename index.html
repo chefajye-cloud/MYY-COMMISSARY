@@ -1739,17 +1739,20 @@ text.textContent = label;
         return (loggedInUser && loggedInUser.name) || lastTypedUser || 'STAFF';
       }
 
-                  function refreshLoginDropdown() {
+                      function refreshLoginDropdown(forceReset = false) {
         const sel = document.getElementById('login-user-select');
         if (!sel) return;
-        const currentChoice = sel.value;
+        const currentChoice = forceReset ? '' : sel.value;
         const list = (Array.isArray(state.users) && state.users.length) ? state.users : DEFAULT_USERS;
-        sel.innerHTML = `<option value="" disabled ${!currentChoice ? 'selected' : ''}>-- Select User --</option>` +
+        sel.innerHTML = `<option value="" disabled selected>-- Select User --</option>` +
           list.map(u => `<option value="${esc(u.name)}">${esc(u.name)} (${esc(u.role)})</option>`).join('');
         if (currentChoice && list.some(u => u.name === currentChoice)) {
           sel.value = currentChoice;
+        } else {
+          sel.selectedIndex = 0;
         }
       }
+
 
 
 
