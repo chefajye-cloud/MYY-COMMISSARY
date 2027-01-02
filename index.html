@@ -547,7 +547,7 @@ text.textContent = label;
           catSel.parentNode.insertBefore(brBtn, catSel);
         }
 
-        if (!document.getElementById('btn-daily-usage')) {
+                if (!document.getElementById('btn-daily-usage')) {
           const dailyBtn = document.createElement('button');
           dailyBtn.id = 'btn-daily-usage';
           dailyBtn.type = 'button';
@@ -556,7 +556,9 @@ text.textContent = label;
           dailyBtn.textContent = '📊 Daily Sales / Usage';
           dailyBtn.onclick = openDailyUsageModal;
           catSel.parentNode.insertBefore(dailyBtn, catSel);
-               if (!document.getElementById('btn-daily-prod')) {
+        }
+
+        if (!document.getElementById('btn-daily-prod')) {
           const prodBtn = document.createElement('button');
           prodBtn.id = 'btn-daily-prod';
           prodBtn.type = 'button';
@@ -566,6 +568,7 @@ text.textContent = label;
           prodBtn.onclick = openDailyProductionModal;
           catSel.parentNode.insertBefore(prodBtn, catSel);
         }
+
  }
       }
 
