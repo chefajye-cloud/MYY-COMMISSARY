@@ -945,11 +945,7 @@ text.textContent = label;
         }).join('');
       }
 
-      function renderOrders() {
-        const grid = document.getElementById('orders-grid');
-        if (!state.orders.length) {
-          grid.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;text-align:center;padding:32px">No orders yet. Click <strong>+ New Order</strong> to create one.</div>`;
-          return;      function renderOrders() {
+            function renderOrders() {
         const grid = document.getElementById('orders-grid');
         if (!state.orders.length) {
           grid.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;text-align:center;padding:32px">No orders yet. Click <strong>+ New Order</strong> to create one.</div>`;
@@ -1011,7 +1007,6 @@ text.textContent = label;
         `;
         }).join('');
       }
-
 
       function renderMovements() {
         const box = document.getElementById('movements-tbody');
