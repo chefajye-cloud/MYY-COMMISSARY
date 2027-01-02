@@ -949,9 +949,16 @@ text.textContent = label;
         const grid = document.getElementById('orders-grid');
         if (!state.orders.length) {
           grid.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;text-align:center;padding:32px">No orders yet. Click <strong>+ New Order</strong> to create one.</div>`;
+          return;      function renderOrders() {
+        const grid = document.getElementById('orders-grid');
+        if (!state.orders.length) {
+          grid.innerHTML = `<div class="kpi-card" style="grid-column:1/-1;text-align:center;padding:32px">No orders yet. Click <strong>+ New Order</strong> to create one.</div>`;
           return;
         }
-        grid.innerHTML = state.orders.map(o => `
+        grid.innerHTML = state.orders.map(o => {
+          const checkedCount = o.items.filter(l => l.checked).length;
+          const canEditLines = o.status === 'Confirmed' || o.status === 'In Transit';
+          return `
           <div class="order-card">
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #f4f4f5;padding-bottom:10px;margin-bottom:10px">
@@ -959,15 +966,28 @@ text.textContent = label;
                   <strong style="font-size:14px">${esc(o.id)}</strong>
                   <div style="font-size:11px;color:#71717a">${esc(o.branch)} · ${esc(o.date)}</div>
                 </div>
-                <span class="badge ${o.status === 'Shipped' ? 'badge-ok' : 'badge-reorder'}">${esc(o.status === 'Shipped' ? 'Received' : o.status)}</span>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <span style="font-size:10.5px;font-weight:700;color:#52525b;background:#f4f4f5;padding:2px 7px;border-radius:99px">${checkedCount}/${o.items.length} ✓</span>
+                  <span class="badge ${o.status === 'Shipped' ? 'badge-ok' : 'badge-reorder'}">${esc(o.status === 'Shipped' ? 'Received' : o.status)}</span>
+                </div>
               </div>
               <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;margin-bottom:8px">
-                ${o.items.map(l => `
-                  <div style="display:flex;justify-content:space-between">
-                    <span><strong>${l.qty}×</strong> ${esc(l.name)}</span>
-                    <span class="tabular" style="color:#52525b">${money(l.qty * l.unitCost)}</span>
-                  </div>
-                `).join('')}
+                ${o.items.map((l, idx) => {
+                  const found = state.items.find(x => x.sku === l.sku);
+                  const unit = l.unit || (found && found.unit) || 'PC';
+                  return `
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed #f4f4f5">
+                      <label style="display:flex;align-items:center;gap:7px;flex:1;cursor:pointer;${l.checked ? 'text-decoration:line-through;color:#a1a1aa' : ''}">
+                        <input type="checkbox" data-check-order="${esc(o.id)}" data-check-idx="${idx}" ${l.checked ? 'checked' : ''} style="width:15px;height:15px;accent-color:#16a34a;cursor:pointer" />
+                        <span><strong>${l.qty} ${esc(unit)}</strong> · ${esc(l.name)}</span>
+                      </label>
+                      <div style="display:flex;align-items:center;gap:5px">
+                        <span class="tabular" style="color:#52525b">${money(l.qty * l.unitCost)}</span>
+                        ${canEditLines ? `<button type="button" data-edit-line-order="${esc(o.id)}" data-edit-line-idx="${idx}" title="Edit item qty" style="border:1px solid #e4e4e7;background:#fff;border-radius:5px;padding:1px 5px;font-size:11px;cursor:pointer;color:#3f3f46">✎</button>` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
               </div>
               ${(o.createdBy || o.preparedBy || o.deliveredBy || o.receivedBy) ? `
                 <div style="background:#fafafa;border:1px solid #f4f4f5;border-radius:8px;padding:6px 8px;font-size:10.5px;color:#52525b;display:flex;flex-direction:column;gap:2px;margin-bottom:6px">
@@ -982,14 +1002,16 @@ text.textContent = label;
               <strong class="tabular" style="font-size:14px">${money(o.total)}</strong>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <button data-receipt-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px">🖨 Receipt</button>
-                ${o.status === 'Confirmed' ? `<button data-edit-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px">✎ Edit</button>` : ''}
+                ${o.status === 'Confirmed' ? `<button data-edit-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px">+ Add Item</button>` : ''}
                 ${o.status === 'Confirmed' ? `<button data-dispatch-order="${esc(o.id)}" class="btn" style="padding:6px 10px;font-size:11px;border-color:#2563eb;color:#1d4ed8">🚚 Prepare &amp; Dispatch</button>` : ''}
                 ${(o.status === 'Confirmed' || o.status === 'In Transit') ? `<button data-ship-order="${esc(o.id)}" class="btn btn-green">✅ Receive at Branch</button>` : `<span style="font-size:11px;color:#16a34a;font-weight:700">Completed</span>`}
               </div>
             </div>
           </div>
-        `).join('');
+        `;
+        }).join('');
       }
+
 
       function renderMovements() {
         const box = document.getElementById('movements-tbody');
@@ -1266,6 +1288,60 @@ text.textContent = label;
         if (delBtn) {
           state.items = state.items.filter(x => x.id !== delBtn.dataset.del);
           saveState(); renderAll(); toast('SKU deleted');
+          return;
+        }
+        const chkLine = e.target.closest('[data-check-order]');
+        if (chkLine) {
+          const ord = state.orders.find(o => o.id === chkLine.dataset.checkOrder);
+          const idx = Number(chkLine.dataset.checkIdx);
+          if (ord && ord.items[idx]) {
+            ord.items[idx].checked = chkLine.checked;
+            saveState();
+            renderOrders();
+          }
+          return;
+        }
+
+        const editLineBtn = e.target.closest('[data-edit-line-order]');
+        if (editLineBtn) {
+          const ord = state.orders.find(o => o.id === editLineBtn.dataset.editLineOrder);
+          const idx = Number(editLineBtn.dataset.editLineIdx);
+          if (!ord || !ord.items[idx]) return;
+          const line = ord.items[idx];
+          const found = state.items.find(x => x.sku === line.sku);
+          const unit = line.unit || (found && found.unit) || 'PC';
+          openModal(`Edit Item · ${ord.id}`, `
+            <form id="form-edit-single-line">
+              <div style="font-weight:800;font-size:14px;margin-bottom:4px">${esc(line.sku)} · ${esc(line.name)}</div>
+              <div style="font-size:12px;color:#71717a;margin-bottom:12px">Unit Price: ${money(line.unitCost)} / ${esc(unit)}</div>
+              <div class="field">
+                <label>Quantity (${esc(unit)}) — set to 0 to remove item</label>
+                <input name="qty" type="number" min="0" step="any" value="${line.qty}" required autofocus />
+              </div>
+              <div style="display:flex;gap:8px">
+                <button type="submit" class="btn btn-dark" style="flex:1;justify-content:center;border-radius:10px">Save Quantity</button>
+                <button type="button" id="btn-rm-single-line" class="btn" style="color:#e11d48;border-color:#fecdd3;border-radius:10px">🗑 Remove</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('form-edit-single-line').onsubmit = ev => {
+            ev.preventDefault();
+            const newQty = Number(ev.target.qty.value) || 0;
+            if (newQty <= 0) {
+              if (ord.items.length <= 1) { toast('An order must have at least 1 item.'); return; }
+              ord.items.splice(idx, 1);
+            } else {
+              line.qty = Number(newQty.toFixed(2));
+            }
+            ord.total = Number(ord.items.reduce((s, c) => s + c.qty * c.unitCost, 0).toFixed(2));
+            saveState(); closeModal(); renderAll(); toast(`Updated ${ord.id}`);
+          };
+          document.getElementById('btn-rm-single-line').onclick = () => {
+            if (ord.items.length <= 1) { toast('An order must have at least 1 item.'); return; }
+            ord.items.splice(idx, 1);
+            ord.total = Number(ord.items.reduce((s, c) => s + c.qty * c.unitCost, 0).toFixed(2));
+            saveState(); closeModal(); renderAll(); toast(`Removed item from ${ord.id}`);
+          };
           return;
         }
 
