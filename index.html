@@ -567,7 +567,17 @@ text.textContent = label;
           prodBtn.textContent = '🍳 Daily Production';
           prodBtn.onclick = openDailyProductionModal;
           catSel.parentNode.insertBefore(prodBtn, catSel);
+               if (!document.getElementById('btn-prod-log')) {
+          const logBtn = document.createElement('button');
+          logBtn.id = 'btn-prod-log';
+          logBtn.type = 'button';
+          logBtn.className = 'btn';
+          logBtn.style.cssText = 'font-size:12px;padding:7px 10px;border-color:#16a34a;color:#15803d;font-weight:700';
+          logBtn.textContent = '📋 Production Log';
+          logBtn.onclick = openProductionLogModal;
+          catSel.parentNode.insertBefore(logBtn, catSel);
         }
+ }
 
  }
       }
@@ -977,6 +987,109 @@ text.textContent = label;
           renderAll();
           toast(`✅ Added ${prodItems.length} produced item(s) to Commissary stock!`);
         };
+      }
+      function openProductionLogModal() {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        openModal('🍳 Daily Production Summary & Log', `
+          <div>
+            <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px">
+              <div style="display:flex;align-items:center;gap:8px">
+                <label style="font-size:12px;font-weight:700;color:#52525b">Select Date:</label>
+                <input id="pl-date" type="date" value="${todayStr}" style="padding:6px 10px;border:1px solid #d4d4d8;border-radius:8px;font-size:12.5px;font-weight:700" />
+              </div>
+              <button type="button" id="pl-all-btn" class="btn" style="font-size:11.5px;padding:6px 10px">Show All Dates</button>
+            </div>
+            <div id="pl-summary-cards" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px"></div>
+            <div style="font-size:11px;font-weight:800;color:#52525b;text-transform:uppercase;margin-bottom:6px">Itemized Production Breakdown</div>
+            <div id="pl-items-box" style="border:1px solid #e4e4e7;border-radius:10px;max-height:260px;overflow-y:auto;font-size:12.5px;margin-bottom:12px"></div>
+            <button type="button" onclick="window.print()" class="btn btn-dark" style="width:100%;justify-content:center;border-radius:10px">🖨 Print Production Summary</button>
+          </div>
+        `);
+
+        const modalBox = document.querySelector('#modal-overlay > div');
+        if (modalBox) modalBox.style.maxWidth = '640px';
+
+        const dateInp = document.getElementById('pl-date');
+        const allBtn = document.getElementById('pl-all-btn');
+        let showAll = false;
+
+        function renderProdSummary() {
+          const pickedDate = dateInp.value;
+          const prodMovs = state.movements.filter(m => {
+            const isProd = m.note && m.note.includes('[PRODUCTION]');
+            if (!isProd) return false;
+            if (showAll) return true;
+            const movDate = new Date(m.ts).toISOString().slice(0, 10);
+            return movDate === pickedDate || (m.note && m.note.includes(pickedDate));
+          });
+
+          let totalCost = 0;
+          const grouped = {};
+          prodMovs.forEach(m => {
+            const found = state.items.find(x => x.sku === m.sku);
+            const unitCost = found ? Number(found.unitCost) || 0 : 0;
+            const qty = Number(m.delta) || 0;
+            const unit = m.unit || (found && found.unit) || 'PC';
+            totalCost += qty * unitCost;
+            if (!grouped[m.sku]) {
+              grouped[m.sku] = { sku: m.sku, name: m.name, unit, totalQty: 0, totalVal: 0, logs: [] };
+            }
+            grouped[m.sku].totalQty = Number((grouped[m.sku].totalQty + qty).toFixed(2));
+            grouped[m.sku].totalVal += qty * unitCost;
+            grouped[m.sku].logs.push({
+              qty,
+              unit,
+              user: m.user || 'STAFF',
+              time: new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              date: new Date(m.ts).toISOString().slice(0, 10)
+            });
+          });
+
+          const uniqueSkus = Object.values(grouped);
+
+          document.getElementById('pl-summary-cards').innerHTML = `
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:10px">
+              <div style="font-size:10.5px;font-weight:700;color:#166534">Production Entries</div>
+              <div style="font-size:18px;font-weight:900;color:#15803d">${prodMovs.length}</div>
+            </div>
+            <div style="background:#fafafa;border:1px solid #e4e4e7;border-radius:10px;padding:10px">
+              <div style="font-size:10.5px;font-weight:700;color:#52525b">Unique SKUs Produced</div>
+              <div style="font-size:18px;font-weight:900;color:#18181b">${uniqueSkus.length}</div>
+            </div>
+            <div style="background:#fef2f2;border:1px solid #fecdd3;border-radius:10px;padding:10px">
+              <div style="font-size:10.5px;font-weight:700;color:#991b1b">Total Production Cost</div>
+              <div style="font-size:18px;font-weight:900;color:#dc2626">${money(totalCost)}</div>
+            </div>
+          `;
+
+          const box = document.getElementById('pl-items-box');
+          if (!uniqueSkus.length) {
+            box.innerHTML = `<div style="padding:24px;text-align:center;color:#a1a1aa">No production logged for ${showAll ? 'any date' : esc(pickedDate)}.</div>`;
+            return;
+          }
+
+          box.innerHTML = uniqueSkus.map(g => `
+            <div style="padding:10px 12px;border-bottom:1px solid #f4f4f5">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                <div>
+                  <span style="font-size:11px;font-weight:800;color:#dc2626;margin-right:5px">${esc(g.sku)}</span>
+                  <strong>${esc(g.name)}</strong>
+                </div>
+                <div style="text-align:right">
+                  <span class="badge badge-ok">+${g.totalQty} ${esc(g.unit)}</span>
+                  <strong style="margin-left:6px;font-size:12px">${money(g.totalVal)}</strong>
+                </div>
+              </div>
+              <div style="font-size:11px;color:#71717a">
+                ${g.logs.map(l => `👨‍🍳 ${esc(l.user)} (+${l.qty} ${esc(l.unit)} at ${showAll ? l.date + ' ' : ''}${l.time})`).join(' · ')}
+              </div>
+            </div>
+          `).join('');
+        }
+
+        dateInp.onchange = () => { showAll = false; renderProdSummary(); };
+        allBtn.onclick = () => { showAll = true; renderProdSummary(); };
+        renderProdSummary();
       }
 
       function renderKPIs() {
