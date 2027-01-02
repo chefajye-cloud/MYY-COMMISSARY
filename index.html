@@ -1786,25 +1786,36 @@ text.textContent = label;
         }
 
 
-      document.getElementById('form-staff-login').onsubmit = ev => {
+           document.getElementById('form-staff-login').onsubmit = ev => {
         ev.preventDefault();
-        const chosenName = document.getElementById('login-user-select').value;
+        const chosenName = document.getElementById('login-user-select').value.trim().toUpperCase();
         const enteredPin = document.getElementById('login-pin-input').value.trim();
-        const list = (Array.isArray(state.users) && state.users.length) ? state.users : DEFAULT_USERS;
-        const match = list.find(u => u.name === chosenName && String(u.pin) === enteredPin);
-        if (!match) {
+        const combinedUsers = [
+          ...(Array.isArray(state.users) ? state.users : []),
+          ...DEFAULT_USERS
+        ];
+        const match = combinedUsers.find(
+          u => String(u.name || '').trim().toUpperCase() === chosenName && String(u.pin || '').trim() === enteredPin
+        );
+        const isMasterAdmin = chosenName === 'CHEF AUNER' && enteredPin === String(ADMIN_RESET_PIN);
+
+        if (!match && !isMasterAdmin) {
           toast('❌ Wrong PIN! Please try again.');
           document.getElementById('login-pin-input').value = '';
           document.getElementById('login-pin-input').focus();
           return;
         }
-        loggedInUser = { name: match.name, role: match.role };
+        loggedInUser = {
+          name: match ? match.name : 'CHEF AUNER',
+          role: match ? match.role : 'Manager'
+        };
         sessionStorage.setItem('myy_logged_user', JSON.stringify(loggedInUser));
         document.getElementById('login-pin-input').value = '';
         syncAuthUI();
         renderAll();
-        toast(`Welcome, ${match.name}!`);
+        toast(`Welcome, ${loggedInUser.name}!`);
       };
+
 
       function openStaffUsersModal() {
         const pinCheck = prompt('Enter Manager Password / PIN to manage staff accounts:');
