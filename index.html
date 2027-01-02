@@ -1750,53 +1750,34 @@ text.textContent = label;
           overlayEl.style.display = 'flex';
         }
 
-               const tabSample = document.querySelector('[data-tab]');
-        const navBtns = document.querySelector('.nav-btns') || (tabSample && tabSample.parentElement);
-        if (navBtns && loggedInUser) {
-          let pill = document.getElementById('active-login-pill');
-          if (!pill) {
-            pill = document.createElement('button');
-            pill.id = 'active-login-pill';
-            pill.type = 'button';
-            pill.className = 'btn';
-            pill.style.cssText = 'border-color:#dc2626;color:#dc2626;background:#fef2f2;font-size:12px;font-weight:700';
-            pill.onclick = () => {
-              if (confirm(`Log out from ${loggedInUser.name}?`)) {
-                loggedInUser = null;
-                sessionStorage.removeItem('myy_logged_user');
-                syncAuthUI();
-              }
-            };
-            navBtns.appendChild(pill);
+                       let authBar = document.getElementById('floating-auth-bar');
+        if (loggedInUser) {
+          if (!authBar) {
+            authBar = document.createElement('div');
+            authBar.id = 'floating-auth-bar';
+            authBar.style.cssText = 'position:fixed;bottom:14px;left:14px;display:flex;gap:6px;z-index:45;background:#fff;padding:6px 8px;border-radius:12px;border:1px solid #e4e4e7;box-shadow:0 4px 12px rgba(0,0,0,0.08)';
+            document.body.appendChild(authBar);
           }
-          pill.textContent = `🚪 Log Out (${loggedInUser.name})`;
-
-          let usersBtn = document.getElementById('btn-manage-users');
-          if (!usersBtn) {
-            usersBtn = document.createElement('button');
-            usersBtn.id = 'btn-manage-users';
-            usersBtn.type = 'button';
-            usersBtn.className = 'btn';
-            usersBtn.style.cssText = 'font-size:12px';
-            usersBtn.textContent = '👥 Staff Users';
-            usersBtn.onclick = openStaffUsersModal;
-            navBtns.appendChild(usersBtn);
-          }
+          authBar.innerHTML = `
+            <button type="button" id="btn-logout-staff" class="btn" style="border-color:#dc2626;color:#dc2626;background:#fef2f2;font-size:11.5px;padding:6px 10px;font-weight:700">
+              🚪 Log Out (${esc(loggedInUser.name)})
+            </button>
+            <button type="button" id="btn-manage-users" class="btn" style="font-size:11.5px;padding:6px 10px">
+              👥 Staff Users
+            </button>
+          `;
+          document.getElementById('btn-logout-staff').onclick = () => {
+            if (confirm(`Log out from ${loggedInUser.name}?`)) {
+              loggedInUser = null;
+              sessionStorage.removeItem('myy_logged_user');
+              syncAuthUI();
+            }
+          };
+          document.getElementById('btn-manage-users').onclick = openStaffUsersModal;
+        } else if (authBar) {
+          authBar.remove();
         }
 
-          let usersBtn = document.getElementById('btn-manage-users');
-          if (!usersBtn) {
-            usersBtn = document.createElement('button');
-            usersBtn.id = 'btn-manage-users';
-            usersBtn.type = 'button';
-            usersBtn.className = 'btn';
-            usersBtn.style.cssText = 'font-size:12px';
-            usersBtn.textContent = '👥 Staff Users';
-            usersBtn.onclick = openStaffUsersModal;
-            navBtns.appendChild(usersBtn);
-          }
-        }
-      }
 
       document.getElementById('form-staff-login').onsubmit = ev => {
         ev.preventDefault();
