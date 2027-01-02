@@ -520,7 +520,7 @@ text.textContent = label;
         setTimeout(() => el.remove(), 2500);
       }
 
-            function ensureTopControls() {
+              function ensureTopControls() {
         const catSel = document.getElementById('category-select');
         if (!catSel) return;
 
@@ -528,10 +528,10 @@ text.textContent = label;
         if (!locSel) {
           locSel = document.createElement('select');
           locSel.id = 'location-select';
-          locSel.className = catSel.className;
           locSel.style.cssText = 'font-weight:700;border-color:#dc2626;color:#18181b';
           catSel.parentNode.insertBefore(locSel, catSel);
         }
+        if (!state.locations.includes(ui.location)) ui.location = COMMISSARY_LOC;
         locSel.innerHTML = state.locations.map(l => `<option value="${esc(l)}">📍 ${esc(l)}</option>`).join('');
         locSel.value = ui.location;
         locSel.onchange = e => { ui.location = e.target.value; renderAll(); };
@@ -547,7 +547,7 @@ text.textContent = label;
           catSel.parentNode.insertBefore(brBtn, catSel);
         }
 
-                if (!document.getElementById('btn-daily-usage')) {
+        if (!document.getElementById('btn-daily-usage')) {
           const dailyBtn = document.createElement('button');
           dailyBtn.id = 'btn-daily-usage';
           dailyBtn.type = 'button';
@@ -567,7 +567,9 @@ text.textContent = label;
           prodBtn.textContent = '🍳 Daily Production';
           prodBtn.onclick = openDailyProductionModal;
           catSel.parentNode.insertBefore(prodBtn, catSel);
-               if (!document.getElementById('btn-prod-log')) {
+        }
+
+        if (!document.getElementById('btn-prod-log')) {
           const logBtn = document.createElement('button');
           logBtn.id = 'btn-prod-log';
           logBtn.type = 'button';
@@ -577,8 +579,7 @@ text.textContent = label;
           logBtn.onclick = openProductionLogModal;
           catSel.parentNode.insertBefore(logBtn, catSel);
         }
- }
-
+      }
 
       function openBranchManagerModal() {
         function renderBranchList() {
