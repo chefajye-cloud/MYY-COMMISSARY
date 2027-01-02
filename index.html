@@ -1745,7 +1745,7 @@ text.textContent = label;
         sel.innerHTML = list.map(u => `<option value="${esc(u.name)}">${esc(u.name)} (${esc(u.role)})</option>`).join('');
       }
 
-      function syncAuthUI() {
+        function syncAuthUI() {
         const overlayEl = document.getElementById('login-overlay');
         if (!overlayEl) return;
         if (loggedInUser && loggedInUser.name) {
@@ -1784,7 +1784,7 @@ text.textContent = label;
         } else if (authBar) {
           authBar.remove();
         }
-
+        }
 
            document.getElementById('form-staff-login').onsubmit = ev => {
         ev.preventDefault();
