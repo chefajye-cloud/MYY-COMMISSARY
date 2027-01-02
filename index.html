@@ -409,7 +409,7 @@ text.textContent = label;
       document.getElementById('sync-badge').onclick = () => { pullFromSupabase(); toast('Refreshed from cloud'); };
 
       const money = n => '₱' + (Number(n) || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+       const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
                        const COMMISSARY_LOC = 'MYY COMMISSARY (V. LUNA)';
             const UNIT_OPTIONS = ['KG', 'G', 'PACK', 'PC', 'PCS', 'ML', 'L', 'BOTTLE'];
@@ -1197,7 +1197,7 @@ text.textContent = label;
       }
 
 
-      document.addEventListener('click', e => {
+        document.addEventListener('click', e => {
         const tabBtn = e.target.closest('[data-tab]');
         if (tabBtn) { ui.tab = tabBtn.dataset.tab; renderAll(); return; }
 
@@ -1672,4 +1672,4 @@ text.textContent = label;
   </script>
 </body>
 </html>
-}
+
