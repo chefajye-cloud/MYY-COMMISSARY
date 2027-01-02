@@ -468,7 +468,7 @@ text.textContent = label;
         setTimeout(() => el.remove(), 2500);
       }
 
-      function ensureTopControls() {
+            function ensureTopControls() {
         const catSel = document.getElementById('category-select');
         if (!catSel) return;
 
@@ -493,6 +493,17 @@ text.textContent = label;
           brBtn.textContent = '🏢 Branches';
           brBtn.onclick = openBranchManagerModal;
           catSel.parentNode.insertBefore(brBtn, catSel);
+        }
+
+        if (!document.getElementById('btn-daily-usage')) {
+          const dailyBtn = document.createElement('button');
+          dailyBtn.id = 'btn-daily-usage';
+          dailyBtn.type = 'button';
+          dailyBtn.className = 'btn btn-red';
+          dailyBtn.style.cssText = 'font-size:12px;padding:7px 10px';
+          dailyBtn.textContent = '📊 Daily Sales / Usage';
+          dailyBtn.onclick = openDailyUsageModal;
+          catSel.parentNode.insertBefore(dailyBtn, catSel);
         }
       }
 
@@ -556,6 +567,162 @@ text.textContent = label;
         }
         renderBranchList();
       }
+
+      function openDailyUsageModal() {
+        let logItems = [];
+        const defaultLoc = ui.location;
+        openModal('Daily Sales, Kitchen Usage & Spoilage', `
+          <div>
+            <div class="grid-2">
+              <div class="field"><label>Branch / Location</label>
+                <select id="du-location">
+                  ${state.locations.map(l => `<option value="${esc(l)}" ${l === defaultLoc ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field"><label>Submitted By (Staff Name)</label>
+                <input id="du-user" type="text" required placeholder="Type your name..." value="${esc(lastTypedUser)}" />
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:8px">
+              <label>Search SKU or Item Name</label>
+              <input id="du-search" type="text" placeholder="Type e.g. BEEF, SIOMAI, MYY004..." />
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 105px 72px auto;gap:6px;align-items:end;margin-bottom:12px">
+              <div class="field" style="margin:0"><label>Select Item</label>
+                <select id="du-sku"></select>
+              </div>
+              <div class="field" style="margin:0"><label>Type</label>
+                <select id="du-type">
+                  <option value="SOLD">Sold</option>
+                  <option value="USED">Used</option>
+                  <option value="SPOILAGE">Spoilage</option>
+                </select>
+              </div>
+              <div class="field" style="margin:0"><label>Qty</label>
+                <input id="du-qty" type="number" min="0.1" step="any" value="1" />
+              </div>
+              <button type="button" id="du-add-btn" class="btn btn-dark" style="height:38px">+ Add</button>
+            </div>
+            <div id="du-list" style="border:1px solid #e4e4e7;border-radius:10px;padding:10px;min-height:60px;max-height:220px;overflow-y:auto;margin-bottom:12px;font-size:12px"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:13px;margin-bottom:12px">
+              <span>Total Cost Value Deducted:</span>
+              <span id="du-total">₱0.00</span>
+            </div>
+            <button type="button" id="du-submit-btn" class="btn btn-red" style="width:100%;justify-content:center;border-radius:10px">
+              Deduct from Branch Inventory
+            </button>
+          </div>
+        `);
+
+        const locSelect = document.getElementById('du-location');
+        const skuSelect = document.getElementById('du-sku');
+        const searchInput = document.getElementById('du-search');
+
+        function populateDuOptions(filterText = '') {
+          const q = filterText.trim().toLowerCase();
+          const curLoc = locSelect.value;
+          const matches = state.items.filter(i =>
+            !q || i.sku.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)
+          );
+          skuSelect.innerHTML = matches.length
+            ? matches.map(i => `<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.name)} (On Hand: ${getLocStock(i, curLoc)})</option>`).join('')
+            : `<option value="">No matching items</option>`;
+        }
+        populateDuOptions();
+        searchInput.oninput = () => populateDuOptions(searchInput.value);
+        locSelect.onchange = () => populateDuOptions(searchInput.value);
+
+        function renderDuList() {
+          const listEl = document.getElementById('du-list');
+          const totalEl = document.getElementById('du-total');
+          if (!logItems.length) {
+            listEl.innerHTML = `<div style="color:#a1a1aa;text-align:center;padding:12px">No items added yet. Pick an item, select Sold / Used / Spoilage, and click <strong>+ Add</strong>.</div>`;
+            totalEl.textContent = '₱0.00';
+            return;
+          }
+          listEl.innerHTML = logItems.map((row, idx) => {
+            const tagColor = row.type === 'SOLD' ? '#16a34a' : row.type === 'USED' ? '#2563eb' : '#e11d48';
+            return `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f4f4f5">
+                <div style="flex:1">
+                  <span style="font-size:10px;font-weight:800;color:${tagColor};border:1px solid ${tagColor};border-radius:4px;padding:1px 5px;margin-right:4px">${row.type}</span>
+                  <strong>${esc(row.name)}</strong>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <input type="number" min="0.1" step="any" data-du-qty="${idx}" value="${row.qty}" style="width:60px;padding:3px 6px;border:1px solid #d4d4d8;border-radius:6px;text-align:right;font-weight:700" />
+                  <strong style="min-width:65px;text-align:right">${money(row.qty * row.unitCost)}</strong>
+                  <button type="button" data-du-rm="${idx}" style="border:none;background:none;color:#e11d48;cursor:pointer;font-weight:700">✕</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+          const sum = logItems.reduce((s, r) => s + r.qty * r.unitCost, 0);
+          totalEl.textContent = money(sum);
+
+          listEl.querySelectorAll('[data-du-qty]').forEach(inp => {
+            inp.onchange = () => {
+              const idx = Number(inp.dataset.duQty);
+              const val = Number(inp.value) || 0;
+              if (val <= 0) logItems.splice(idx, 1);
+              else logItems[idx].qty = Number(val.toFixed(2));
+              renderDuList();
+            };
+          });
+          listEl.querySelectorAll('[data-du-rm]').forEach(btn => {
+            btn.onclick = () => { logItems.splice(Number(btn.dataset.duRm), 1); renderDuList(); };
+          });
+        }
+        renderDuList();
+
+        document.getElementById('du-add-btn').onclick = () => {
+          const sku = skuSelect.value;
+          const type = document.getElementById('du-type').value;
+          const qty = Number(document.getElementById('du-qty').value) || 0;
+          if (!sku || qty <= 0) return;
+          const it = state.items.find(x => x.sku === sku);
+          if (!it) return;
+          const existing = logItems.find(r => r.sku === sku && r.type === type);
+          if (existing) existing.qty = Number((existing.qty + qty).toFixed(2));
+          else logItems.push({ sku: it.sku, name: it.name, unitCost: it.unitCost, type, qty });
+          document.getElementById('du-qty').value = '1';
+          searchInput.value = '';
+          populateDuOptions();
+          renderDuList();
+        };
+
+        document.getElementById('du-submit-btn').onclick = () => {
+          if (!logItems.length) { toast('Add at least one sold, used, or spoiled item first!'); return; }
+          const staff = document.getElementById('du-user').value.trim();
+          if (!staff) { toast('Please enter your name!'); document.getElementById('du-user').focus(); return; }
+          lastTypedUser = staff;
+          localStorage.setItem('myy_last_user', staff);
+
+          const targetLoc = locSelect.value;
+          const today = new Date().toISOString().slice(0, 10);
+          logItems.forEach(row => {
+            const it = state.items.find(x => x.sku === row.sku);
+            if (it) {
+              const cur = getLocStock(it, targetLoc);
+              setLocStock(it, targetLoc, cur - row.qty);
+              state.movements.unshift({
+                sku: it.sku,
+                name: it.name,
+                location: targetLoc,
+                user: staff,
+                delta: -row.qty,
+                note: `[${targetLoc}] [${row.type}] Daily report (${today})`,
+                ts: Date.now()
+              });
+            }
+          });
+          ui.location = targetLoc;
+          saveState();
+          closeModal();
+          renderAll();
+          toast(`Deducted ${logItems.length} item(s) from ${targetLoc}`);
+        };
+      }
+
 
       function renderKPIs() {
         ensureTopControls();
